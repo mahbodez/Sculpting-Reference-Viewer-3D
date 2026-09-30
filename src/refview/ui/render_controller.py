@@ -343,7 +343,8 @@ class RenderController(QObject):
         settings = replace(trace.neural)
         self._set_status("Enhancing with DLSS 5 Neural Rendering...")
         self._enhance_future = (result, enhance_key(trace),
-                                neural_service().submit(display, settings))
+                                neural_service().submit(display, settings,
+                                                        result.film.mesh_pass()))
         self._enhance_timer.start()
 
     def enhance_soon(self) -> None:

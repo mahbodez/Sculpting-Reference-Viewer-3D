@@ -230,6 +230,24 @@ repository and the release spec bundles with the rest of `resources/`.
   the view transform, exposure, gamma and contrast, `(h, w, 3)` float32 in
   [0, 1], which is what the engine takes from an 8-bit image. The alpha is
   kept aside and put back. The engine accepts 64 × 64 up to 7680 × 4320.
+- **Masking to the meshes.** `Film.hits` counts the samples whose camera
+  ray met a surface, so `Film.mesh_pass()` is the meshes' coverage without the
+  HDRI (which the alpha counts). With **Mask** set, `masked()` gives the
+  engine either the picture multiplied by that coverage (the input masked:
+  meshes on black) or the whole picture (the output masked), and
+  `composite()` lays the engine's *change* (what came out minus what went
+  in) over the picture, weighted by the coverage feathered by
+  `mask_feather` pixels (`feather()`: three box blurs, close to a Gaussian).
+  Masking the output, the feather reaches both ways across the outline;
+  masking the input, it is multiplied by the coverage so it stays inside,
+  since beyond the outline the model saw only black. Laying on the change
+  rather than the result keeps that black out of the meshes' edge pixels.
+- **The CUDA context.** The engine joins the GPU's CUDA primary context and
+  refuses one that does not schedule with blocking sync (FFmpeg's flag).
+  The OptiX denoiser and Open Image Denoise retain that context first with
+  the driver's default, so `share_cuda_context()` sets
+  `CU_CTX_SCHED_BLOCKING_SYNC` on it with `cuDevicePrimaryCtxSetFlags_v2`
+  (allowed while it is active) just before `dlss5nr_init`.
 - **The call.** `dlss5nr_init(cuda_ordinal, runtime_dir)` once per process,
   then `dlss5nr_process_v6(src, dst, w, h, params)`, host memory in and out.
   `RenderParameters` is the engine's ABI-6 struct (96 bytes; the test pins

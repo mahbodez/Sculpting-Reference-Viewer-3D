@@ -67,6 +67,18 @@ def test_the_background_is_left_out_and_the_ball_covers_its_pixels():
     assert alpha[24, 24] == pytest.approx(1.0)
 
 
+def test_the_mesh_pass_leaves_out_the_hdri_the_alpha_counts():
+    inputs = _inputs(env=constant_sky((1.0, 1.0, 1.0)), samples=4,
+                     environment_background=True)
+    film = _render(inputs).film
+    alpha, meshes = film.beauty()[..., 3], film.mesh_pass()
+    assert alpha[0, 0] == pytest.approx(1.0)        # the HDRI, seen behind the ball
+    assert meshes[0, 0] == 0.0
+    assert meshes[24, 24] == pytest.approx(1.0)
+    edge = (meshes > 0.0) & (meshes < 1.0)
+    assert edge.any()                                 # the outline is partly covered
+
+
 def test_bucket_and_progressive_make_the_same_picture():
     inputs = _inputs(samples=24)
     progressive = _render(inputs, method=RenderMethod.PROGRESSIVE)

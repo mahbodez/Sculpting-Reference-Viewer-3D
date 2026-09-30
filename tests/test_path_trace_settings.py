@@ -131,23 +131,28 @@ def test_a_malformed_path_trace_block_falls_back_field_by_field(tmp_path):
 
 
 def test_neural_rendering_settings_are_kept_in_range_and_in_a_session(tmp_path):
-    from refview.core.path_trace import NeuralStyle
+    from refview.core.path_trace import NeuralMask, NeuralStyle
 
     settings = PathTraceSettings()
     assert not settings.neural.final and not settings.neural.preview
     settings.neural.passes = 9
     settings.neural.skin_structure = -5.0
     settings.neural.intensity = math.inf
+    settings.neural.mask_feather = 100.0
     bounded = settings.bounded()
     assert bounded.neural.passes == 4
     assert bounded.neural.skin_structure == -1.0
     assert bounded.neural.intensity == 1.0
+    assert bounded.neural.mask_feather == 32.0
 
     session = Session()
     session.path_trace.neural.final = True
     session.path_trace.neural.style = NeuralStyle.CINEMATIC
     session.path_trace.neural.color_strength = 0.4
+    session.path_trace.neural.mask = NeuralMask.OUTPUT
+    session.path_trace.neural.mask_feather = 5.5
     path = session.save(tmp_path / "s.refview.json")
     loaded = Session.load(path).path_trace.neural
     assert loaded.final and loaded.style is NeuralStyle.CINEMATIC
     assert loaded.color_strength == 0.4
+    assert loaded.mask is NeuralMask.OUTPUT and loaded.mask_feather == 5.5

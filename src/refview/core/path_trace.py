@@ -195,6 +195,22 @@ class NeuralStyle(str, Enum):
         return {NeuralStyle.DEFAULT: 0, NeuralStyle.NATURAL: 1, NeuralStyle.CINEMATIC: 2}[self]
 
 
+class NeuralMask(str, Enum):
+    """Where DLSS 5 Neural Rendering may change the picture."""
+
+    #: Everywhere: the model sees and changes the whole picture.
+    OFF = "off"
+    #: The model sees only the model, on black, and only the model is changed.
+    INPUT = "input"
+    #: The model sees the whole picture, but only the model is changed.
+    OUTPUT = "output"
+
+    @property
+    def label(self) -> str:
+        return {NeuralMask.OFF: "Whole picture", NeuralMask.INPUT: "Meshes only (mask the input)",
+                NeuralMask.OUTPUT: "Meshes only (mask the output)"}[self]
+
+
 @dataclass
 class OutputSettings:
     """How large the picture is and how it is saved."""
@@ -329,6 +345,10 @@ class NeuralSettings:
     face_skin_protection: float = 0.0
     #: Let the model decide where to work, and leave the rest.
     auto_mask: bool = False
+    #: Keep the change to the meshes, by masking what goes in or what comes out.
+    mask: NeuralMask = NeuralMask.OFF
+    #: How soft the mask's edge is, in pixels, so it does not alias.
+    mask_feather: float = 2.0
 
 
 @dataclass
@@ -484,6 +504,7 @@ PATH_TRACE_RANGES: dict[str, tuple[float, float]] = {
     "neural.color_strength": (0.0, 1.0),
     "neural.tone_preservation": (0.0, 1.0),
     "neural.face_skin_protection": (0.0, 1.0),
+    "neural.mask_feather": (0.0, 32.0),
     "lens.focus_distance": (0.01, 100.0),
     "lens.aperture": (0.0, 1.0),
     "lens.blades": (0, 12),

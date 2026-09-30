@@ -70,7 +70,7 @@ class ViewportRenderPreview(QObject):
         self._denoised_samples = 0.0
         self._shown_job = None
         self._last_denoise = 0.0
-        #: The newest picture worth enhancing: (job, serial, display values).
+        #: The newest picture worth enhancing: (job, serial, display values, mesh coverage).
         self._best = None
         self._best_serial = 0
         self._enhance = None
@@ -403,7 +403,7 @@ class ViewportRenderPreview(QObject):
         if not self._state.path_trace.neural.preview:
             return
         self._best_serial += 1
-        self._best = (job, self._best_serial, display)
+        self._best = (job, self._best_serial, display, job.film.mesh_pass())
 
     def _maybe_enhance(self, job) -> None:
         from .render_controller import enhance_key, neural_service
@@ -411,7 +411,7 @@ class ViewportRenderPreview(QObject):
         trace = self._state.path_trace
         if not trace.neural.preview or self._best is None or self._enhance is not None:
             return
-        owner, serial, display = self._best
+        owner, serial, display, coverage = self._best
         settings = enhance_key(trace)
         key = (serial, settings)
         if owner is not job or key == self._enhanced_key:
@@ -421,7 +421,8 @@ class ViewportRenderPreview(QObject):
             return      # Failed like this already; wait for the settings or the engine to change.
         if min(display.shape[:2]) < MIN_SIDE:
             return      # Too small, as it is while the view turns.
-        self._enhance = (job, key, neural_service().submit(display, replace(trace.neural)))
+        self._enhance = (job, key, neural_service().submit(display, replace(trace.neural),
+                                                            coverage))
 
     def _collect_enhance(self, job) -> None:
         if self._enhance is None:

@@ -27,6 +27,7 @@ from ...core.path_trace import (
     DenoiserBackend,
     DenoiserDevice,
     DenoiserQuality,
+    NeuralMask,
     NeuralStyle,
     OutputFormat,
     PixelFilter,
@@ -405,6 +406,18 @@ class RenderPanel(Panel):
         self._neural_auto_mask = QCheckBox("Automatic mask")
         self._neural_auto_mask.setToolTip(
             "Let the model choose where to work, and leave the rest of the picture as it is")
+        self._neural_mask = QComboBox()
+        for mask in NeuralMask:
+            self._neural_mask.addItem(mask.label, mask.value)
+        self._neural_mask.setToolTip(
+            "Keep Neural Rendering to the meshes, leaving the background as rendered.\n"
+            "Mask the input: the model sees only the meshes, on black, so the\n"
+            "background cannot sway it.  Mask the output: the model sees the whole\n"
+            "picture, and only the meshes take its change.")
+        self._neural_feather = self._slider(
+            "neural.mask_feather", 1, 0.5, " px",
+            "How soft the mask's edge is, so the meshes' outline does not alias\n"
+            "where the enhanced picture meets the background")
         self._neural_status = QLabel("")
         self._neural_status.setWordWrap(True)
         self._neural_status.setToolTip(
@@ -437,7 +450,10 @@ class RenderPanel(Panel):
             "neural.face_skin_protection", 2, 0.05, "",
             "How far faces and skin are kept from change"))
         form.addRow("", self._neural_auto_mask)
+        form.addRow("Mask", self._neural_mask)
+        form.addRow("Mask feather", self._neural_feather)
         form.addRow(self._neural_status)
+        self._neural_form = form
         self._add(box)
 
     def _build_preview(self) -> None:
@@ -499,6 +515,7 @@ class RenderPanel(Panel):
             (self._device, "denoise", "device", DenoiserDevice),
             (self._quality, "denoise", "quality", DenoiserQuality),
             (self._neural_style, "neural", "style", NeuralStyle),
+            (self._neural_mask, "neural", "mask", NeuralMask),
         )
         for combo, owner, field, kind in combos:
             combo.currentIndexChanged.connect(
@@ -630,6 +647,7 @@ class RenderPanel(Panel):
                 (self._device, trace.denoise.device.value),
                 (self._quality, trace.denoise.quality.value),
                 (self._neural_style, trace.neural.style.value),
+                (self._neural_mask, trace.neural.mask.value),
             ):
                 combo.setCurrentIndex(max(combo.findData(value), 0))
             for box, value in (
@@ -696,6 +714,8 @@ class RenderPanel(Panel):
         self._denoise_form.setRowVisible(self._quality, oidn)
         self._denoise_form.setRowVisible(self._prefilter, oidn)
         self._denoise_form.setRowVisible(self._atrous, backend is DenoiserBackend.BUILTIN)
+        self._neural_form.setRowVisible(self._neural_feather,
+                                        trace.neural.mask is not NeuralMask.OFF)
 
     # -- the engine and the denoisers --------------------------------------------
 

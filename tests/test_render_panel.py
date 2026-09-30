@@ -114,6 +114,14 @@ def test_neural_rendering_controls_write_their_settings(panel):
     assert neural.style is NeuralStyle.NATURAL
     assert neural.passes == 3 and isinstance(neural.passes, int)
     assert neural.skin_structure == pytest.approx(0.5)
+    from refview.core.path_trace import NeuralMask
+
+    form = panel._neural_form
+    assert neural.mask is NeuralMask.OFF and not form.isRowVisible(panel._neural_feather)
+    panel._neural_mask.setCurrentIndex(panel._neural_mask.findData(NeuralMask.INPUT.value))
+    panel._rows["neural.mask_feather"][0]._write(6.0, True)
+    assert neural.mask is NeuralMask.INPUT and neural.mask_feather == pytest.approx(6.0)
+    assert form.isRowVisible(panel._neural_feather)
     # None of it restarts the rendered viewport.
     from refview.trace.scene import trace_settings_key
 
@@ -125,8 +133,9 @@ def test_neural_rendering_controls_write_their_settings(panel):
 def test_the_panel_says_when_there_is_no_engine(panel, tmp_path, monkeypatch):
     monkeypatch.setenv("REFVIEW_RESOURCES", str(tmp_path))
     panel.probe_neural()
-    panel._neural_probe.result(timeout=5)
-    panel._refresh_neural()
+    if panel._neural_probe is not None:     # Not already back and shown.
+        panel._neural_probe.result(timeout=5)
+        panel._refresh_neural()
     assert panel._neural_status.text().startswith("✗")
     assert "Preferences" in panel._neural_status.text()
 
@@ -264,6 +273,9 @@ def test_the_render_window_develops_and_saves_a_film(app, tmp_path):
 
 
 def test_the_rendered_viewport_shows_the_enhanced_picture(app, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from refview.trace.film import Film
     from refview.trace.neural import NeuralBridge, NeuralService, set_engine_dir
     from refview.ui import render_controller
     from refview.ui.render_preview import ViewportRenderPreview
@@ -282,7 +294,8 @@ def test_the_rendered_viewport_shows_the_enhanced_picture(app, tmp_path, monkeyp
     try:
         state = ViewerState()
         preview = ViewportRenderPreview(View(state))
-        job, display = object(), np.full((64, 80, 4), 0.25, np.float32)
+        job = SimpleNamespace(film=Film(80, 64))
+        display = np.full((64, 80, 4), 0.25, np.float32)
         display[..., 3] = 1.0
         preview._offer(job, display)
         assert preview._best is None            # Off: nothing is kept to enhance.

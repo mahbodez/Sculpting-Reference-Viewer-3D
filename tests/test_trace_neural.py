@@ -8,6 +8,7 @@ RTX 50 series GPU.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import time
@@ -15,7 +16,7 @@ import time
 import numpy as np
 import pytest
 
-from refview.core.path_trace import NeuralSettings, NeuralStyle
+from refview.core.path_trace import NeuralMask, NeuralSettings, NeuralStyle
 from refview.trace import neural
 from refview.trace.neural import (
     REQUIRED_FILES,
@@ -26,6 +27,7 @@ from refview.trace.neural import (
     RenderParameters,
     check_size,
     engine_dir,
+    feather,
     render_parameters,
     set_engine_dir,
 )
@@ -64,6 +66,8 @@ class FakeEngine:
         self.delay = delay
         self.params: list[dict] = []
         self.sizes: list[tuple[int, int]] = []
+        #: The pictures the engine was given, as ``(h, w, 3)``.
+        self.sources: list[np.ndarray] = []
         self.inits = 0
         self.releases = 0
         for name in dir(self):
@@ -96,6 +100,7 @@ class FakeEngine:
         self.sizes.append((width, height))
         count = width * height * 3
         src = np.ctypeslib.as_array(source, shape=(count,))
+        self.sources.append(src.reshape(height, width, 3).copy())
         np.ctypeslib.as_array(dest, shape=(count,))[:] = 1.0 - src
         return 1
 
@@ -247,10 +252,111 @@ def test_the_service_enhances_and_keeps_the_alpha(tmp_path, monkeypatch):
         service.shutdown()
 
 
+def test_the_mask_is_feathered_at_its_edge():
+    coverage = np.zeros((40, 60), np.float32)
+    coverage[:, 30:] = 1.0
+    np.testing.assert_array_equal(feather(coverage, 0.0), coverage)
+    soft = feather(coverage, 3.0)
+    row = soft[20]
+    # Far from the edge it is as it was; across it, it rises smoothly.
+    assert row[:18].max() < 1e-6 and row[42:].min() > 1.0 - 1e-6
+    assert 0.3 < row[29] < 0.5 and 0.5 < row[30] < 0.7
+    assert np.all(np.diff(row) >= -1e-6)
+    assert 0.1 < row[26] < 0.3
+    np.testing.assert_allclose(soft, np.broadcast_to(soft[:1], soft.shape), atol=1e-6)
+    np.testing.assert_allclose(feather(np.full((8, 8), 0.5), 5.0), 0.5, atol=1e-6)
+
+
+def _masked_service(tmp_path):
+    set_engine_dir(_install(tmp_path / "engine"))
+    engine = FakeEngine()
+    return engine, NeuralService(lambda folder: NeuralBridge(folder, library=engine))
+
+
+def _half_covered():
+    display = np.full((64, 80, 4), 0.25, np.float32)
+    display[..., 3] = 1.0          # the HDRI behind the model: covered, but not a mesh
+    coverage = np.zeros((64, 80), np.float32)
+    coverage[:, 40:] = 1.0
+    return display, coverage
+
+
+def test_masking_the_output_changes_only_the_meshes(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFVIEW_RESOURCES", str(tmp_path))
+    engine, service = _masked_service(tmp_path)
+    try:
+        display, coverage = _half_covered()
+        settings = NeuralSettings(mask=NeuralMask.OUTPUT, mask_feather=0.0)
+        image, _info = service.submit(display, settings, coverage).result(timeout=5)
+        np.testing.assert_allclose(engine.sources[-1], 0.25)   # it saw everything
+        np.testing.assert_allclose(image[:, :40, :3], 0.25, atol=1e-6)
+        np.testing.assert_allclose(image[:, 40:, :3], 0.75, atol=1e-6)
+        np.testing.assert_array_equal(image[..., 3], 1.0)
+        # Feathered, the edge blends instead of stepping; far from it nothing moves.
+        settings.mask_feather = 4.0
+        image, _info = service.submit(display, settings, coverage).result(timeout=5)
+        row = image[32, :, 0]
+        assert 0.25 < row[39] < row[40] < 0.75
+        assert row[:25] == pytest.approx(0.25) and row[55:] == pytest.approx(0.75)
+    finally:
+        service.shutdown()
+
+
+def test_masking_the_input_shows_the_engine_only_the_meshes(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFVIEW_RESOURCES", str(tmp_path))
+    engine, service = _masked_service(tmp_path)
+    try:
+        display, coverage = _half_covered()
+        settings = NeuralSettings(mask=NeuralMask.INPUT, mask_feather=4.0)
+        image, _info = service.submit(display, settings, coverage).result(timeout=5)
+        seen = engine.sources[-1]
+        np.testing.assert_array_equal(seen[:, :40], 0.0)        # the background, black
+        np.testing.assert_allclose(seen[:, 40:], 0.25)
+        # The black it saw never reaches the picture: the background is as rendered,
+        # even where the feathered edge reaches into it.
+        np.testing.assert_allclose(image[:, :40, :3], 0.25, atol=1e-6)
+        assert image[:, 60:, :3] == pytest.approx(0.75)
+    finally:
+        service.shutdown()
+
+
+def test_a_mask_needs_the_mesh_coverage(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFVIEW_RESOURCES", str(tmp_path))
+    engine, service = _masked_service(tmp_path)
+    try:
+        display, _coverage = _half_covered()
+        with pytest.raises(NeuralError, match="coverage"):
+            service.submit(display, NeuralSettings(mask=NeuralMask.OUTPUT)).result(timeout=5)
+        assert engine.sources == []
+    finally:
+        service.shutdown()
+
+
+def test_the_cuda_context_is_made_one_the_engine_joins():
+    """The OptiX denoiser holds the primary context first, with the driver's flags."""
+    from refview.trace.neural import share_cuda_context
+    from refview.trace.optix.cuda import Cuda, CudaError
+
+    try:
+        cuda = Cuda()
+    except CudaError as error:
+        pytest.skip(str(error))
+    flags, active = ctypes.c_uint(), ctypes.c_int()
+    share_cuda_context(0)
+    cuda._lib.cuDevicePrimaryCtxGetState(cuda.device, ctypes.byref(flags), ctypes.byref(active))
+    assert active.value == 1
+    assert flags.value & 0x07 == 0x04     # CU_CTX_SCHED_BLOCKING_SYNC
+
+
 @pytest.mark.skipif(not os.environ.get("REFVIEW_NEURAL_ENGINE"),
                     reason="REFVIEW_NEURAL_ENGINE names no Visual Enhancer folder")
 def test_the_real_engine_enhances_a_picture():
+    from refview.trace.optix.cuda import Cuda, CudaError
+
     set_engine_dir(os.environ["REFVIEW_NEURAL_ENGINE"])
+    with contextlib.suppress(CudaError):
+        # As after an OptiX denoise: the context is already held, with other flags.
+        Cuda()
     service = NeuralService()
     try:
         info = service.probe().result(timeout=30)

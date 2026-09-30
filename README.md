@@ -864,6 +864,9 @@ so a render matches the refined view.
   picture, relighting skin and materials towards a photograph. **Enhance the
   render** shows the result as the Render window's **Neural** pass;
   **Enhance the rendered viewport** does the same to the view as it refines.
+  **Mask** keeps its change to the meshes, by masking what the model sees
+  or what it gives back, with a feathered edge; the background stays as
+  rendered.
   It needs a GeForce RTX 50 series GPU and the **Neuroframe Engine** from
   Merserk's [Visual Enhancer](https://github.com/Merserk/dlss5-visual-enhancer): 
   set **Preferences → Folders → Neural engine** to a Visual Enhancer folder.

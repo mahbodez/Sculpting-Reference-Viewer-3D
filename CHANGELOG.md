@@ -4,6 +4,29 @@ All notable changes to Reference Viewer are recorded here. Versions follow
 [semantic versioning](https://semver.org/): the minor number moves when
 features land, the patch number when only fixes do.
 
+## [2.9.1]
+
+### Added
+
+- **Keep Neural Rendering to the meshes.**  The Neural Rendering group has a
+  **Mask** choice.  **Meshes only (mask the input)** gives the model the
+  meshes alone, on black, so the HDRI or the background cannot sway it;
+  **Meshes only (mask the output)** lets it see the whole picture but keeps
+  its change to the meshes.  Either way the background stays as rendered.
+  **Mask feather** softens the mask's edge (2 px by default) so the meshes'
+  outline does not alias where the enhanced picture meets the background.
+  The mask is the share of each pixel's samples that met a surface, which
+  the render now records alongside the alpha (the alpha also counts a
+  visible HDRI).
+
+### Fixed
+
+- **Neural Rendering could not start** once a render had been denoised with
+  OptiX or Open Image Denoise on the GPU ("active CUDA primary context does
+  not use FFmpeg blocking-sync flags").  The engine shares the GPU's CUDA
+  context with the denoisers and only accepts one that waits with blocking
+  sync; the context is now set that way just before the engine starts.
+
 ## [2.9.0]
 
 ### Added

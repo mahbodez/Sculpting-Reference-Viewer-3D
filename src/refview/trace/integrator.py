@@ -623,12 +623,13 @@ def trace_sample(geo, sh, prm, px, py, s, stack, stack_t):
 
 
 @kernel
-def render_tile(geo, sh, prm, film, even, count, albedo, normal, depth, converged,
+def render_tile(geo, sh, prm, film, even, count, hits, albedo, normal, depth, converged,
                 x0, y0, x1, y1, s0, s1, cancel, counters, slot):
     """Add samples ``s0`` to ``s1`` of every unfinished pixel in the rectangle to the film.
 
     ``film`` sums rgb and alpha, ``even`` the rgb of the even-numbered
-    samples (for the noise estimate), ``count`` the samples taken; the pass
+    samples (for the noise estimate), ``count`` the samples taken, ``hits``
+    those that met a surface (the alpha counts the HDRI too); the pass
     arrays sum the first surface's albedo, normal and depth.  Returns the
     samples taken; stops early, at a row's end, when ``cancel[0]`` is set.
     """
@@ -657,6 +658,8 @@ def render_tile(geo, sh, prm, film, even, count, albedo, normal, depth, converge
                     even[y, x, 1] += rgb[1]
                     even[y, x, 2] += rgb[2]
                 count[y, x] += 1
+                if dep > 0.0:
+                    hits[y, x] += 1.0
                 if albedo.shape[0] > 0:
                     albedo[y, x, 0] += alb[0]
                     albedo[y, x, 1] += alb[1]

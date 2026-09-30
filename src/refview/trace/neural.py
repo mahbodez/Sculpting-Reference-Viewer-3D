@@ -19,7 +19,16 @@ current driver.
 What goes in is a *display* picture -- light already developed through the
 view transform, exposure and gamma, as the Render window shows it -- in
 sRGB values between nought and one, which is what the engine was trained on.
-What comes back is the same, relit; the alpha is left as it was.
+What comes back is the same, relit; the alpha is left as it was.  With a
+:class:`~refview.core.path_trace.NeuralMask` the change is kept to the
+meshes, by the film's mesh coverage feathered at the edge: either the model
+sees the meshes alone on black (the input is masked), or it sees everything
+and only the meshes take its change (the output is masked).
+
+The engine shares the CUDA primary context of its GPU and will only start
+if that context schedules with blocking sync, as FFmpeg makes it.  The
+OptiX denoiser and Open Image Denoise make it first, with the driver's
+default, so the flag is set on it just before the engine starts.
 
 The engine keeps NVIDIA's NGX runtime loaded for the life of the process:
 its author found that shutting NGX down or unloading it can wedge the
@@ -40,7 +49,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..core.path_trace import NeuralSettings
+from ..core.path_trace import NeuralMask, NeuralSettings
 
 #: The interface version of the engine's frame calls this module speaks.
 BRIDGE_ABI_VERSION = 6
@@ -58,6 +67,10 @@ MAX_SHORT_SIDE = 4320
 WATCHDOG_SECONDS = 45.0
 
 _MEMORY_NONE = 2
+
+#: ``CU_CTX_SCHED_BLOCKING_SYNC``, and the scheduling bits it belongs to.
+_CU_CTX_SCHED_BLOCKING_SYNC = 0x04
+_CU_CTX_SCHED_MASK = 0x07
 
 #: A folder of the artist's to find the engine in; see :func:`set_engine_dir`.
 _engine_override: Path | None = None
@@ -182,6 +195,94 @@ def render_parameters(settings: NeuralSettings) -> RenderParameters:
     return value
 
 
+def share_cuda_context(ordinal: int = 0) -> None:
+    """Make the CUDA primary context of device ``ordinal`` one the engine accepts.
+
+    The engine joins the primary context and refuses one that does not
+    schedule with blocking sync.  The driver lets the flag be changed while
+    the context is in use; the denoisers sharing it only wait differently.
+    Nothing is done without an NVIDIA driver: the engine then says why.
+    """
+    try:
+        cuda = ctypes.WinDLL("nvcuda.dll")
+    except (AttributeError, OSError):
+        return
+    if cuda.cuInit(0) != 0:
+        return
+    device = ctypes.c_int()
+    if cuda.cuDeviceGet(ctypes.byref(device), int(ordinal)) != 0:
+        return
+    flags = ctypes.c_uint()
+    active = ctypes.c_int()
+    if cuda.cuDevicePrimaryCtxGetState(device, ctypes.byref(flags), ctypes.byref(active)) != 0:
+        return
+    if flags.value & _CU_CTX_SCHED_MASK == _CU_CTX_SCHED_BLOCKING_SYNC:
+        return
+    wanted = (flags.value & ~_CU_CTX_SCHED_MASK) | _CU_CTX_SCHED_BLOCKING_SYNC
+    set_flags = getattr(cuda, "cuDevicePrimaryCtxSetFlags_v2", None) \
+        or cuda.cuDevicePrimaryCtxSetFlags
+    set_flags(device, ctypes.c_uint(wanted))
+
+
+def _box_blur(values: np.ndarray, radius: int, axis: int) -> np.ndarray:
+    """The mean over ``2 * radius + 1`` pixels along ``axis``, the edge repeated."""
+    pad = [(0, 0)] * values.ndim
+    pad[axis] = (radius + 1, radius)
+    sums = np.cumsum(np.pad(values, pad, mode="edge"), axis=axis, dtype=np.float64)
+    n = values.shape[axis]
+    upper = np.take(sums, np.arange(2 * radius + 1, 2 * radius + 1 + n), axis=axis)
+    lower = np.take(sums, np.arange(0, n), axis=axis)
+    return ((upper - lower) / (2 * radius + 1)).astype(np.float32)
+
+
+def feather(coverage: np.ndarray, radius: float) -> np.ndarray:
+    """``coverage`` softened by about ``radius`` pixels, so its edge does not alias.
+
+    Three box blurs of the same width, each way, come close to a Gaussian of
+    standard deviation ``radius``.
+    """
+    mask = np.clip(np.asarray(coverage, np.float32), 0.0, 1.0)
+    box = int(round((np.sqrt(1.0 + 4.0 * float(radius) ** 2) - 1.0) / 2.0))
+    if box <= 0:
+        return mask
+    for _ in range(3):
+        mask = _box_blur(_box_blur(mask, box, 0), box, 1)
+    return np.clip(mask, 0.0, 1.0)
+
+
+def masked(rgb: np.ndarray, coverage: np.ndarray | None,
+           settings: NeuralSettings) -> tuple[np.ndarray, np.ndarray | None]:
+    """What the engine is given for ``rgb``, and the weight its change is kept with.
+
+    The weight is ``None`` when the whole picture is enhanced.  Masking the
+    output, the feathered edge reaches both ways across the outline.  Masking
+    the input, it stays inside it: beyond the outline the model saw only
+    black, and what it made of that is no change to keep.
+    """
+    if settings.mask is NeuralMask.OFF:
+        return rgb, None
+    if coverage is None or coverage.shape != rgb.shape[:2]:
+        raise NeuralError("masking to the meshes needs the render's mesh coverage")
+    coverage = np.clip(coverage, 0.0, 1.0)
+    weight = feather(coverage, settings.mask_feather)
+    if settings.mask is NeuralMask.INPUT:
+        return rgb * coverage[..., None], weight * coverage
+    return rgb, weight
+
+
+def composite(rgb: np.ndarray, given: np.ndarray, enhanced: np.ndarray,
+              weight: np.ndarray | None) -> np.ndarray:
+    """``rgb`` with the engine's change (``enhanced`` over ``given``) kept by ``weight``.
+
+    The change, not the enhanced picture, is laid on: where the input was
+    masked, the meshes' edge pixels (part mesh, part black going in) take
+    only what the model did to them, not the black.
+    """
+    if weight is None:
+        return enhanced
+    return np.clip(rgb + weight[..., None] * (enhanced - given), 0.0, 1.0)
+
+
 def _text(value: bytes | None) -> str:
     return value.decode("utf-8", "replace") if value else ""
 
@@ -212,6 +313,8 @@ class NeuralBridge:
         # is handed this path to find NVIDIA's runtime by.
         self.directory = Path(directory).resolve()
         self._library = library
+        #: A stand-in has no GPU of its own to prepare.
+        self._native = library is None
         self._dll_directory = None
         self.version = "unloaded"
         self.gpu_name = ""
@@ -291,6 +394,8 @@ class NeuralBridge:
         self._guard()
         if self._initialized:
             return
+        if self._native:
+            share_cuda_context(ordinal)
         error = ctypes.create_string_buffer(4096)
         ok = self._call("start-up", lambda: self._library.dlss5nr_init(
             int(ordinal), str(self.directory), error, len(error)), (error,))
@@ -413,23 +518,29 @@ class NeuralService:
         self._bridge = bridge
         return self._set_info(NeuralInfo(True, f"Neuroframe Engine {bridge.version}"))
 
-    def submit(self, display: np.ndarray, settings: NeuralSettings) -> Future:
+    def submit(self, display: np.ndarray, settings: NeuralSettings,
+               coverage: np.ndarray | None = None) -> Future:
         """Enhance ``display``, ``(h, w, 4)`` display values, off the calling thread.
 
-        The future holds ``(image, info)``: the enhanced ``(h, w, 4)`` picture
-        with the alpha it came with, and where it was done.
+        ``coverage``, ``(h, w)``, is how much of each pixel the meshes cover
+        (:meth:`~refview.trace.film.Film.mesh_pass`); the settings' mask
+        needs it.  The future holds ``(image, info)``: the enhanced
+        ``(h, w, 4)`` picture with the alpha it came with, and where it was done.
         """
-        return self._pool.submit(self._enhance, display, settings)
+        return self._pool.submit(self._enhance, display, settings, coverage)
 
-    def _enhance(self, display: np.ndarray, settings: NeuralSettings):
+    def _enhance(self, display: np.ndarray, settings: NeuralSettings,
+                 coverage: np.ndarray | None = None):
         info = self._probe()
         if not info.available or self._bridge is None:
             raise NeuralError(info.reason or "Neural Rendering is not available")
+        rgb = np.clip(display[..., :3], 0.0, 1.0)
+        given, weight = masked(rgb, coverage, settings)
         bridge = self._bridge
         bridge.initialize()
-        rgb = bridge.process(display[..., :3], settings)
+        enhanced = bridge.process(given, settings)
         out = np.empty(display.shape, np.float32)
-        out[..., :3] = rgb
+        out[..., :3] = composite(rgb, given, enhanced, weight)
         out[..., 3] = display[..., 3] if display.shape[-1] > 3 else 1.0
         info = self._set_info(NeuralInfo(True, f"Neuroframe Engine {bridge.version}",
                                          bridge.gpu_name))

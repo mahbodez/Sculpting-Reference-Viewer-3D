@@ -2,9 +2,10 @@
 
 Each pixel keeps the sum of its samples' light and coverage, the sum of its
 even-numbered samples' light (half the samples: the difference between the
-two images is the noise), and how many it has taken.  Nothing is averaged
-until it is shown or saved, so a pixel can take more samples at any time and
-the picture refines in place.  The albedo, normal and depth the denoisers
+two images is the noise), how many of them met a surface (the coverage
+counts the HDRI behind the model too), and how many it has taken.  Nothing
+is averaged until it is shown or saved, so a pixel can take more samples at
+any time and the picture refines in place.  The albedo, normal and depth the denoisers
 guide themselves by are summed alongside, only when asked for.
 """
 
@@ -21,6 +22,7 @@ class Film:
         self.rgba = np.zeros((h, w, 4), np.float32)
         self.even = np.zeros((h, w, 3), np.float32)
         self.count = np.zeros((h, w), np.int32)
+        self.hits = np.zeros((h, w), np.float32)
         self.converged = np.zeros((h, w), np.uint8)
         self.passes = bool(passes)
         if passes:
@@ -34,8 +36,8 @@ class Film:
 
     @property
     def memory_bytes(self) -> int:
-        return sum(a.nbytes for a in (self.rgba, self.even, self.count, self.converged,
-                                      self.albedo, self.normal, self.depth))
+        return sum(a.nbytes for a in (self.rgba, self.even, self.count, self.hits,
+                                      self.converged, self.albedo, self.normal, self.depth))
 
     def _mean(self, sums: np.ndarray) -> np.ndarray:
         n = np.maximum(self.count, 1).astype(np.float32)
@@ -44,6 +46,10 @@ class Film:
     def beauty(self) -> np.ndarray:
         """Linear radiance and coverage per pixel, ``(h, w, 4)`` float32, premultiplied."""
         return self._mean(self.rgba)
+
+    def mesh_pass(self) -> np.ndarray:
+        """How much of each pixel the model covers, 0 to 1: the alpha without the background."""
+        return self._mean(self.hits)
 
     def albedo_pass(self) -> np.ndarray | None:
         return self._mean(self.albedo) if self.passes else None
@@ -69,6 +75,6 @@ class Film:
         return self.count.copy()
 
     def clear(self) -> None:
-        for array in (self.rgba, self.even, self.count, self.converged, self.albedo, self.normal,
-                      self.depth):
+        for array in (self.rgba, self.even, self.count, self.hits, self.converged, self.albedo,
+                      self.normal, self.depth):
             array.fill(0)

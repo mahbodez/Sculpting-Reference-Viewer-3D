@@ -283,7 +283,8 @@ class RenderJob:
         scene = self.scene
         x0, y0, x1, y1 = rect
         return render_tile(scene.geometry, scene.shading, scene.params, film.rgba, film.even,
-                           film.count, film.albedo, film.normal, film.depth, film.converged,
+                           film.count, film.hits, film.albedo, film.normal, film.depth,
+                           film.converged,
                            x0, y0, x1, y1, s0, s1, self._cancel, self._counters,
                            self._slot_index())
 
