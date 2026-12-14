@@ -1,34 +1,37 @@
 # Path tracer
 
-The Render panel's engine is a unidirectional path tracer that runs on the
-CPU or an NVIDIA GPU, written in Python and compiled by numba. It lives
-in `src/refview/trace/`, imports neither Qt nor OpenGL, and is loaded the
-first time something is rendered, so the viewer starts as fast as it did
-without it. These notes describe what it computes, where its limits are,
-and where to change it.
+Press `F12` to render a still or `Shift+F12` to see the same path tracer
+at work in the viewport. Both use the unidirectional integrator in
+`src/refview/trace/`. Numba compiles the Python kernels for the CPU or,
+with CUDA installed, an NVIDIA GPU. The viewer loads the tracer on the
+first render. The tracer itself has no Qt or OpenGL dependencies.
 
 ## Why our own
 
-Cycles was the obvious candidate and was ruled out on three counts. Its only
-Python binding is Blender's `bpy`, which is GPL-3 (this application is MIT),
-tied to one Python version (3.13 for current Blender, against our 3.11), and
-several hundred megabytes. Standalone Cycles has no Python binding at all.
-A tracer of our own, meanwhile, can read the viewer's scene directly -- the
-BVH builder, the HDRI's importance tables, the light rig and the skin's
-detail volumes are shared with the GPU renderer -- and can port the Human
-Skin shader exactly rather than approximately.
+We wanted a freckle to land in the same place in the final render as
+it does in the viewport. Reading the scene directly lets us reuse the
+skin detail volumes, light rig, HDRI sampling tables and BVH builder.
+It also lets us port the Human Skin shader one operation at a time.
+
+We considered Cycles. At the time, using it from Python meant shipping
+Blender's `bpy` binding. That added several hundred megabytes, tied us to
+Python 3.13 while the viewer used 3.11, and brought a GPL-3 dependency
+into an MIT project. Standalone Cycles lacked a Python binding.
 
 ## Compilation
 
-`trace/jit.py` is the only module that imports numba. Every kernel is
-`njit(cache=True, nogil=True)` with a fast-math set that leaves out *no NaNs*
-and *no infinities*: those two let LLVM delete the `x != x` checks that drop
-a broken sample. Compiled kernels go to a per-user folder named after the
-application version (`%LOCALAPPDATA%\refview\numba-<version>` on Windows,
-`~/Library/Caches/refview` on a Mac, `$XDG_CACHE_HOME/refview` elsewhere),
-so an upgrade never loads a kernel built from older source. The first render
-of a version compiles for 15-20 s behind a progress card; later launches load
-the cache in about two seconds.
+The first CPU render after an upgrade can spend 15–20 seconds compiling
+kernels. A progress card appears while you wait. Later launches typically
+load the cache in about two seconds.
+
+`trace/jit.py` configures the CPU kernels with `njit(cache=True, nogil=True)`.
+Two fast-math assumptions stay off. If LLVM assumes every value is finite,
+it can optimise away checks such as `x != x` that catch a bad sample.
+The CUDA entry point lives in `trace/gpu.py`.
+
+Each release gets its own cache so it can't load kernels from an earlier
+version. Look under `%LOCALAPPDATA%\refview\numba-<version>` on Windows,
+`~/Library/Caches/refview` on macOS or `$XDG_CACHE_HOME/refview` elsewhere.
 
 A one-file PyInstaller build unpacks into a new temporary folder on every
 launch, and numba's own cache locators key the cache on the source folder.
@@ -42,18 +45,20 @@ Render panel shows `trace.unavailable_reason()` instead of a Render button.
 
 ## Scene
 
-`trace/scene.py` compiles what the viewport shows into three named tuples of
-arrays -- `Geometry`, `Shading` and `Params` -- because numba cannot cache a
-kernel that takes a class. `Geometry` is every triangle of the model,
-pedestal, forms and section cap in one flattened binned-SAH BVH
-(`core/bvh.py`, the GPU skin tracer's builder), traversed with a fixed
-64-entry stack and a double-precision Möller-Trumbore test on the stored
-single-precision corners. Ray origins are offset along the geometric normal
-by a few ULPs of the hit position.
+Before the first ray, `trace/scene.py` packs the scene into three named
+tuples of arrays. This layout lets Numba cache kernels that read
+`Geometry`, `Shading` and `Params`.
 
-The section plane clips hits, and a ray that enters the kept side through
-the cut hits the cap instead. Ghosted objects use stochastic opacity: a hit
-is accepted with the object's opacity as its probability.
+`Geometry` puts triangles from the model, pedestal, forms and section cap
+in one flat BVH. The GPU skin renderer uses the same binned surface-area
+heuristic in `core/bvh.py`. Traversal uses a 64-entry stack. Triangle
+corners take single precision in storage, but the Möller–Trumbore
+intersection test runs in double precision. Moving each new ray a few
+ULPs along the geometric normal helps it avoid hitting its own surface.
+
+A ray entering the visible side of a section through the cut hits the
+cap. For a ghosted object, opacity determines the probability of keeping
+a hit. At 25% opacity, for example, about one ray in four hits the surface.
 
 `SceneCache` keeps the BVH, the body-region map and the HDRI's sampling
 tables between renders, so a change of light or material does not rebuild
@@ -75,38 +80,40 @@ The principled lobe is GGX, sampled from its visible normals (Heitz 2018),
 with Schlick Fresnel and a Lambert base weighted by what the specular leaves.
 An F0 of zero has no specular lobe at all.
 
-Colours are sRGB in the panels and linear in the tracer. The analytic modes
-will not match the viewport pixel for pixel, because the viewport shades
-them in display space. This is intended.
+The panels store sRGB colours. The tracer converts them to linear values
+before lighting. The viewport shades the analytic materials in display
+space, so you may see small differences between the two views.
 
 ## Lights
 
-The key and fill are the studio rig's (`core/lighting.py`), as discs of the
-**Light softness** angle (Human Skin uses its own light radius). The HDRI is
-sampled by the same marginal and conditional distributions the GPU skin
-tracer builds (`SamplingTables`), evaluated at full resolution. Each vertex
-gets one next-event sample per light, combined with the BSDF sample by the
-power heuristic. The ambient sky is reached only by bounces.
+The key and fill from `core/lighting.py` act as discs. **Light softness**
+sets their angular size, except in Human Skin, which has its own radius.
+For the HDRI, the tracer picks a direction from the GPU skin renderer's
+marginal and conditional distributions (`SamplingTables`) and reads the
+full-resolution map there.
 
-Light units follow the viewport. Outside Human Skin the key, the fill and
-the HDRI are multiplied by π, which is what makes a white Lambert surface
-under the key as bright as the GLSL draws it; in Human Skin they are not,
-matching `skin.glsl`. The sky is ×1 in every mode.
+At each non-specular vertex the tracer takes one direct sample per light.
+The power heuristic combines these with the BSDF sample. Only bounced
+rays reach the ambient sky.
+
+A white Lambert surface under the key gives us a brightness reference.
+To match the viewport, the tracer multiplies the key, fill and HDRI by π
+in every mode except Human Skin, which follows `skin.glsl`. The sky keeps
+its original intensity in all modes.
 
 ## Integrator
 
-`trace/integrator.py` traces one path per sample:
+`trace/integrator.py` follows one path per sample. At every non-specular
+vertex it estimates direct light with next-event estimation and multiple
+importance sampling. From the third bounce onward, Russian roulette can
+end the path early. Diffuse, glossy and transmission bounces each have a
+limit, and the total path length has one too.
 
-- next-event estimation at every non-specular vertex, MIS-weighted;
-- separate limits for diffuse, glossy and transmission bounces under an
-  overall maximum;
-- Russian roulette from the third bounce;
-- clamping of direct and indirect contributions (direct is unclamped by
-  default);
-- **filter glossy**, which roughens glossy lobes after a diffuse bounce to
-  keep caustic fireflies down, and a **caustics** switch;
-- a finite check on every sample, so a numerical accident drops one sample
-  rather than painting a white pixel.
+If small bright specks persist, **Filter glossy** roughens glossy lobes
+after a diffuse bounce. You can also switch off **Caustics** or clamp
+direct and indirect contributions separately. Direct light starts
+unclamped. A final check discards non-finite samples before they reach
+the film.
 
 Samples come from Owen-scrambled Sobol sequences (Burley 2020), indexed by
 pixel and absolute sample number. Bucket and progressive renders therefore
@@ -160,32 +167,34 @@ On CPU, `RenderJob` (`trace/job.py`) runs `render_tile` on a thread pool of
 `cores - 1` threads by default, below normal priority on Windows. The kernels
 release the GIL, so the interface stays responsive.
 
-- **Progressive**: passes of 1, 1, 2, 4, 8, 16, 16, ... samples over 64-pixel
-  tiles, with an adaptive check after each pass.
-- **Bucket**: tiles of the chosen size in spiral, Hilbert, row or random
-  order, each rendered in rounds of 16 samples with an adaptive check
-  between rounds.
+**Progressive** covers the whole image in passes of 1, 1, 2, 4, 8, 16,
+16, … samples. After each pass the tracer checks which areas still need
+work. **Bucket** finishes one tile before starting the next, checking
+after every 16 samples. You can visit tiles in spiral, Hilbert, row or
+random order.
 
-The adaptive check is Cycles': the film keeps a second sum of the
-even-numbered samples, and `|I - 2·I_even| / sqrt(I)`, maxed over 8×8
-blocks, estimates the visible error. A block under the noise threshold,
-after the minimum samples, is done. A render stops at the sample count, at
-convergence or at the time limit, whichever comes first. The cancel flag is
-read once per row, so Stop takes effect within a fraction of a second.
+`Film` (`trace/film.py`) keeps each pixel's RGBA sum, sample count and a
+separate sum for even-numbered samples. It can also record albedo, normal
+and depth at the first surface hit for denoising and viewport reconstruction.
 
-`Film` (`trace/film.py`) holds the RGBA sums, the even sums, the sample
-counts and, when a denoiser will want them, albedo, normal and depth passes
-from the first non-specular hit.
+The two sums give a quick estimate of noise. Following Cycles, the tracer
+takes the largest value of `|I - 2·I_even| / sqrt(I)` in each 8×8 block.
+Once the block has enough samples and that value falls below the threshold,
+the tracer skips it. Rendering ends when all blocks converge, the sample
+budget runs out or the time limit expires. CPU workers check for cancellation
+once per row. CUDA checks between launches.
 
 ## Colour
 
-`trace/colour.py` develops the film for display: exposure, contrast, a view
-transform (Standard, Neutral (Khronos PBR Neutral), Filmic (an ACES fit),
-Reinhard, or Auto: Reinhard in Human Skin, Neutral otherwise), sRGB
-encoding and gamma, and the viewport's background gradient composited
-behind uncovered pixels. With **Transparent background** the gradient is left out, and
-PNG and EXR keep the alpha. EXR files are written linear, before the view
-transform.
+`trace/colour.py` applies exposure and contrast, then the view transform.
+**Auto** picks Reinhard for Human Skin and Neutral for everything else.
+You can also choose Standard, Neutral (Khronos PBR Neutral), Filmic
+(an ACES fit) or Reinhard yourself.
+
+After sRGB encoding and gamma adjustment, the viewer fills uncovered
+pixels with its background gradient. Choose **Transparent background**
+to leave those pixels clear in PNG and EXR. EXR stores linear values
+from before the view transform.
 
 ## Denoisers
 
@@ -214,39 +223,37 @@ times a second on a GPU and about once a second on the processor.
 
 ## DLSS Super Resolution
 
-Turn on **DLSS Super Resolution** in the Render panel's **Rendered Viewport**
-group and press **Shift+F12**. The checkbox is saved with the session.
-For the fastest previews, select GPU tracing on a CUDA-capable installation.
-CPU tracing can also feed the RTX upscaler. Final renders are unchanged.
+When you orbit a model, the preview takes one sample per pixel at up to
+one fifth of the viewport's width and height. On a 1920 × 1080 display
+that's 384 × 216 pixels to trace. DLSS reconstructs the full-size view
+from that frame. Fine details can look soft or noisy while you move.
 
-While the camera moves, the tracer takes one sample per pixel at up to
-one fifth of the viewport width and height. It keeps cached geometry on
-the GPU and picks up the newest camera after each frame. Once still, it
-refines at up to one third of each dimension with the usual denoising
-and optional Neural Rendering. Lower resolution slider values still apply.
-The low input resolution can soften fine details or show noise during motion.
+When you stop, the input grows to at most 640 × 360 in this example.
+Progressive sampling resumes, along with any denoising or Neural Rendering
+you've enabled. Lower values on the resolution sliders still apply.
+Final renders keep their own resolution.
 
-The optional Windows x64 bridge uses the [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS)
-and a private D3D11 device. To build it from source, use an x64 Visual Studio
-developer command prompt with the Windows SDK installed. With the NVIDIA
-repository checked out locally (tested at `9981c6350dc58c0ce21f024fd65e31e851c31689`),
-run `tools\build_dlss.cmd C:\path\to\DLSS` from the viewer repository.
-This places the bridge, NVIDIA release runtime and license in the ignored
-`resources/dlss` directory. Missing DLLs or an NGX error restore the normal
-preview and show the reason in the viewport. Toggle DLSS off and on to retry.
+On Windows, follow the [CUDA and DLSS setup guide](gpu-rendering.md),
+then tick **Render → Rendered Viewport → DLSS Super Resolution** and
+press `Shift+F12`. Sessions remember this choice. An RTX GPU can handle
+reconstruction even when the CPU traces the rays. If a DLL is missing
+or NGX reports an error, the ordinary preview takes over. The caption
+tells you why. Toggle DLSS off and on to retry.
 
-The worker supplies display RGB, projected first-hit depth, camera motion
-in input pixels and the moving frame's Halton jitter. Changes to geometry,
-lighting or resolution reset history. The viewport accepts one reconstruction
-at a time and skips intermediate frames when the GPU falls behind.
+The [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS) bridge uses a private
+D3D11 device. The worker sends display RGB, projected first-hit depth,
+camera motion in input pixels and the Halton offset used for the moving
+frame. Changes to geometry, lighting or resolution clear the history.
+The CUDA tracer keeps unchanged geometry on the GPU. Only one reconstruction
+runs at a time, so the next frame uses the latest camera position even
+if the mouse has moved several times.
 
 ## DLSS 5 Neural Rendering
 
-After denoising, a render can go through NVIDIA DLSS 5 Neural Rendering
-(`trace/neural.py`), an AI model that relights the finished picture. NVIDIA
-has no public SDK for it on still images; it runs through the **Neuroframe
-Engine** from Merserk's Visual Enhancer. 
-The engine is three DLLs that are never committed here:
+The **Neural** pass changes the lighting in a finished image. After
+denoising, `trace/neural.py` sends the picture to the Neuroframe Engine
+from Merserk's Visual Enhancer. The engine needs three DLLs, all kept
+outside the repository.
 
 | File | Whose |
 | --- | --- |
@@ -259,22 +266,24 @@ The engine is three DLLs that are never committed here:
 itself), then in `resources/dlssnr`, which `.gitignore` keeps out of the
 repository and the release spec bundles with the rest of `resources/`.
 
-- **What goes in.** Display values, not light: the picture developed through
-  the view transform, exposure, gamma and contrast, `(h, w, 3)` float32 in
-  [0, 1], which is what the engine takes from an 8-bit image. The alpha is
-  kept aside and put back. The engine accepts 64 × 64 up to 7680 × 4320.
-- **Masking to the meshes.** `Film.hits` counts the samples whose camera
-  ray met a surface, so `Film.mesh_pass()` is the meshes' coverage without the
-  HDRI (which the alpha counts). With **Mask** set, `masked()` gives the
-  engine either the picture multiplied by that coverage (the input masked:
-  meshes on black) or the whole picture (the output masked), and
-  `composite()` lays the engine's *change* (what came out minus what went
-  in) over the picture, weighted by the coverage feathered by
-  `mask_feather` pixels (`feather()`: three box blurs, close to a Gaussian).
-  Masking the output, the feather reaches both ways across the outline;
-  masking the input, it is multiplied by the coverage so it stays inside,
-  since beyond the outline the model saw only black. Laying on the change
-  rather than the result keeps that black out of the meshes' edge pixels.
+The engine accepts images from 64 × 64 to 7680 × 4320. It receives
+display RGB after exposure, contrast, the view transform and gamma.
+The bridge passes an `(h, w, 3)` float32 array in [0, 1] and restores
+the original alpha afterwards.
+
+**Why keep a separate mesh mask?** A visible HDRI counts towards alpha.
+`Film.hits` counts only camera rays that met a surface, so
+`Film.mesh_pass()` can isolate the meshes even against an opaque sky.
+
+With input masking, `masked()` shows the engine the meshes on black.
+With output masking, the engine sees the whole scene. In both cases,
+`composite()` adds the difference between the engine's output and input
+back to the original image. That keeps black out of the edge pixels.
+`feather()` approximates a Gaussian with three box blurs over
+`mask_feather` pixels. The feather extends across both sides of the
+outline for output masking. For input masking, multiplying by coverage
+keeps it inside the mesh.
+
 - **The CUDA context.** The engine joins the GPU's CUDA primary context and
   refuses one that does not schedule with blocking sync (FFmpeg's flag).
   The OptiX denoiser and Open Image Denoise retain that context first with

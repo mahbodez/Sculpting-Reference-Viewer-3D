@@ -1,34 +1,35 @@
 # Human Skin renderer
 
-The mode is a practical reference material for untextured meshes. It does not
-infer pigmentation, pores, blood flow, or regional tissue properties from shape.
-Palettes are editable tone examples rather than measurements of populations.
+Human Skin gives an untextured mesh a skin material you can adjust by eye.
+The shape tells the shader where to draw the surface. You choose the
+pigmentation, pore size, flush and regional variations. The palettes are
+editable colour examples, with no population data behind them.
 
 ## Surface
 
-Meshes arrive without a UV layout, so the surface detail is a tileable 3D field
-sampled at world position rather than a texture that needs an unwrap. NumPy
-builds a 64³ RGBA16F volume once at start-up (`core/skin_detail.py`): pores
-are Gaussian pits at Worley cell points, furrows follow the Voronoi edges
-between them, low-frequency noise varies their depth, and two octaves of value
-noise add grain. The volume stores the *slope* of that height field, in height
-per cell width, so bump mapping is one fetch with no tangent frame and the
-relief keeps its look at any pore size. A second, rotated fetch hides the tile
-period. The alpha channel is a smooth tileable noise used at larger scales for
-pigment mottling and blood flush.
+You can try the material on a scan without unwrapping it first. The shader
+looks up surface detail by world position, so it needs no UVs. There's a
+trade-off when posing or sculpting. As a vertex moves through the field,
+the pattern at that vertex changes.
 
-The shader derives three normals from the relief, as skin behaves as if it had:
+At startup, `core/skin_detail.py` builds a tileable 64³ RGBA16F volume
+with NumPy. Gaussian pits at Worley cell points form pores. Furrows follow
+the Voronoi edges between them. Low-frequency noise varies their depth,
+and two octaves of value noise add grain.
 
-- **Specular** sees the full relief (`Surface detail`).
-- **Diffuse** sees roughly a third of it.
-- **Diffusion** sees none: light that has travelled through the dermis has
-  forgotten the pore it entered by, so scattering, the pre-integrated wrap and
-  curvature all use the smooth geometric normal.
+The volume stores slope in units of height per cell width. One lookup
+gives the shader a bump direction without a tangent frame, and changing
+pore size preserves the shape of the relief. A second, rotated lookup
+breaks up the repetition. Smooth noise in the alpha channel supplies
+larger patches of pigment and flush.
 
-The relief fades out once a pore covers only a few pixels, because past that
-point its bumps can only alias; the volume's mip chain averages what remains.
-Detail is anchored in world space, so a posed or sculpted mesh carries the
-pattern through its surface rather than with it.
+Look at a highlight as you turn up `Surface detail`. The specular normal
+uses the full relief, so you'll see individual pores in the reflection.
+The diffuse normal uses about a third of that relief. Diffusion, the
+pre-integrated wrap and curvature all use the smooth geometric normal.
+
+Once a pore spans only a few pixels, the shader fades the relief to avoid
+aliasing. The volume's mip chain averages the remaining detail.
 
 Albedo is not uniform. `Tone variation` lightens and darkens patches of pigment
 and `Blood / flush` pulls patches, cavities and transmitted light towards a
@@ -45,65 +46,70 @@ without adding a third vessel texture lookup.
 
 ## Marks and body regions
 
-Skin is marked, and the marks are what separate it from *perfect* skin. Four
-controls, all starting at nought:
+All four mark controls start at zero. `Freckles` adds small, flat,
+light-brown dots. `Moles` produces fewer spots, each a few pores across
+and slightly raised. Most are dark, with an occasional lighter one.
+`Acne` raises red bumps and strengthens the oily highlight on each dome.
+Some have a pale centre.
 
-- `Freckles`: small light-brown dots, thick on the ground, flat.
-- `Moles`: dark, a few pores across, few and far between, faintly raised, a
-  minority lighter.
-- `Acne`: red papules, raised and shining (the oily lobe is turned up on the
-  dome), a share of them with a pale head at the centre.
-- `Blemishes`: patches, coarser than the pores, of irritated redness and of
-  dry, duller and rougher skin, read off the relief volume's tone channel at
-  two scales that share no period.
+`Blemishes` works on a larger scale. The shader samples the relief
+volume's tone channel at two scales with no common period. That produces
+patches of redness and areas that look dry because they reflect less
+light and have a rougher surface.
 
-The spots are not textures. Each kind lives on a jittered lattice in world
-units, its cell a fixed number of pores wide (4, 10 and 6 for freckles,
-moles and acne), so the marks scale with `Pore size`. A cell holds at most
-one spot, jittered by no more than a quarter of the cell and no wider than a
-quarter, which means the cell a point falls in is the only one whose spot can
-reach it: one hash of the cell index decides whether there is a spot, where
-in the cell it sits, how big it is and what kind it is, and there is no
-period to hide. A 3D lattice would seldom put a sphere on a surface, so the
-lattices are two-dimensional and *triplanar*: each point is marked on the
-three axis planes, blended by how squarely the surface faces each, the way a
-texture is put on a mesh with no UV layout. Every spot is therefore a disc on
-the skin whichever way the skin turns; the cost of the blend is a spot fading
-in or out across a 45° zone, which the eye reads as a freckle no more than
-it does the pores. Each lattice fades out once a cell covers a few pixels,
-before its spots could sparkle. The bumps of moles and papules are slopes
-added to the relief's, applied whatever `Surface detail` says: a papule
-stands up on the smoothest skin.
+### Placing a spot
 
-Where the marks fall is the **Body Regions** group's business, and
-`core/body_regions.py` works it out from what the scene knows. A skeleton
-with humanoid roles -- the preset, a rig read by its names, one grown out of
-the guided armature -- gives a bone per role (a role'd joint to its nearest
-role'd ancestor, unnamed helpers stepped over), and each vertex goes to the
-region of the nearest bone, softened between bones over a few percent of
-the figure's height. Without one, height bands from the eight-head canon
-tell the feet, the legs, the torso, the neck and the head apart -- arms and
-hands cannot be told this way -- and the artist can instead say the whole
-model is one region, for a bust or a hand. Seven regions, each a
-`RegionProfile` of multipliers for acne, moles, freckles, blemishes, the
-oily lobe, the flush and veins, starting from where those effects tend to fall.
-The default vein multiplier is higher for hands, feet and arms, and lower on
-the torso. Old saved profiles lacking this field load it as one, preserving
-their previous global vein strength.
+Freckles, moles and acne use separate grids with cells 4, 10 and 6 pores
+wide, respectively. Changing `Pore size` scales all three. Each cell can
+hold one spot. Both the displacement from the centre and the spot radius
+stay within a quarter of the cell width. A spot therefore fits inside its
+own cell, so the shader only needs one hash of the cell index to decide
+whether a spot exists and to choose its position, size and type.
 
-The shader reads the regions from a *body map*: a 64³ volume over the
-scene's box, two RGBA textures' worth, with a weight per region and, last,
-how much of the voxel is assigned at all. It is splatted from the vertices
-and the triangle centres of every shown object and filled six voxels out
-from them by neighbour averaging, so a fragment between coarse vertices
-still reads a value and the inside of a solid, which nothing samples, stays
-unassigned; unassigned reads as a multiplier of one. `ViewerState.body_source`
-snapshots the parts, the bones and the settings under a key; the renderer
-hands that to `SkinRefinement.prepare_body`, which builds the map on the
-shared worker when the key changes and the scene is not being dragged, and
-bumps a serial the accumulation key includes when a map lands. The
-per-region multipliers are fourteen `vec4` uniforms, so turning a region up
-or down costs nothing but a frame.
+A 3D grid of small spheres would put most of them above or below the
+surface. Instead, the shader projects a 2D grid onto each of the three
+axis planes and blends the results according to surface orientation.
+This triplanar projection keeps the spots round on a curved surface.
+A spot can fade as the normal crosses a 45° blend zone.
+
+The grids fade out when a cell covers only a few pixels, before individual
+spots start to flicker. Moles and papules add their own slopes to the
+surface, so they stay raised even at zero `Surface detail`.
+
+### Assigning body regions
+
+For a bust or a single hand, choose **The whole model is one region**.
+For a full figure, `core/body_regions.py` uses the following cues.
+
+- A humanoid skeleton gives the most detail. It can come from the preset,
+  recognised joint names or a guided armature. Each joint with a known
+  role connects to its nearest ancestor with a role, skipping helper joints.
+  Vertices take the region of the nearest bone. Weights blend over a few
+  percent of the figure's height.
+- Without a skeleton, the viewer uses the proportions of an eight-head
+  standing figure. Height separates the feet, legs, torso, neck and head.
+  It can't reliably distinguish arms and hands from the torso.
+
+Each of the seven regions has a `RegionProfile` with multipliers for
+acne, moles, freckles, blemishes, oiliness, flush and veins. By default,
+veins show more strongly on the hands, feet and arms than on the torso.
+Old profiles without a vein setting get a multiplier of one, preserving
+the global strength saved in the session.
+
+### Updating the body map
+
+Two RGBA textures hold a 64³ grid over the scene bounds. Seven channels
+store region weights. The eighth records how much of each voxel has an
+assignment. The builder deposits weights at vertices and triangle centres
+of visible objects, then averages neighbouring values out to six voxels.
+This fills gaps on coarse meshes. Unassigned voxels deeper inside a solid
+give a neutral multiplier of one.
+
+`ViewerState.body_source` snapshots the parts, bones and settings.
+When the snapshot key changes, `SkinRefinement.prepare_body` waits for
+the drag to end and builds the map on the shared worker. A new map
+increments the serial in the accumulation key. Adjusting a multiplier is
+cheaper. It updates one of fourteen `vec4` uniforms and redraws the frame.
 
 ## Material and transport
 
@@ -163,68 +169,75 @@ and surface-projection sampling discussed in
 
 ## Scheduling, precision and compatibility
 
-The viewport requests another frame only while preparation/refinement is pending.
-After 200 ms without a changed image or held mouse button, a worker builds the
-BVH. Obsolete worker results are discarded. Mesh uploads, posed or
-sculpted replacements, forms and pedestal colour update the trace scene. Camera,
-material, lights, section, overlays, output dimensions and AA mode invalidate
-image history. The worker never touches OpenGL. Each frame then runs as many
-samples as fit in 24 ms (`SAMPLE_BUDGET`), waiting on each, so a fast card
-clears the image in a handful of frames and a slow one still answers the mouse.
+After 200 ms with no image changes and no mouse button held, a worker
+builds the BVH. It never calls OpenGL. If the scene changes while it
+works, the viewer discards the obsolete result.
 
-Primary hits use rasterization; secondary queries traverse a binary BVH in
-GLSL 330 (`render/skin_bvh.py`). It is built by the binned surface-area
-heuristic, a level of the tree at a time in numpy -- about a quarter of a
-second for sixty thousand triangles, four for a million -- and each interior
-node keeps both children's boxes, four texels: the ray tests the two at once,
-walks into the nearer and keeps the farther on a short stack, so the nearest
-hit is usually found in the first leaf and everything behind it is culled.
-Shadow rays stop at the first triangle. Triangles are stored as a corner and
-two edges with a scaled degeneracy threshold; their normals and furniture
-colour sit in a third table read only for a nearest hit. All tables are laid
-out a power of two wide, so a texel is found with a shift and a mask, within
-the driver's texture-size limit and float32 integer precision. Capacity errors
-keep the preview available and appear in the viewport caption. Geometry is
-prepared only when idle refinement is enabled.
+Mesh uploads, posing, sculpting, forms and pedestal colour update the trace
+scene. Changes to the camera, material, lights, section, overlays, output
+size or anti-aliasing clear the image history. During refinement, the
+viewer waits for each sample and starts another while the frame has time
+left in its 24 ms budget (`SAMPLE_BUDGET`). Once preparation and refinement
+finish, the viewport stops requesting frames.
 
-A GPU inlines every call and sizes a shader's registers for its heaviest path,
-which shapes the shader as much as the tree does. Every ray of a sample goes
-through a single traversal in a loop of jobs -- the lights seen from the point,
-the backlight's exits and whether they see the light, the diffusion sample's
-entry and what it sees, the bounce and what it sees, the HDRI's cosine ray and
-its reflection -- later jobs reading what earlier ones found. And the mesh
-shader is compiled twice (`MESH_FRAGMENT`, `MESH_TRACE_FRAGMENT`) with
-`uSkinTrace` a constant in each, so neither the preview nor any other mode
-carries the tracer's register load.
+Rasterisation finds the first surface. For secondary rays, GLSL 330
+traverses a binary BVH (`render/skin_bvh.py`). NumPy builds it one level
+at a time using a binned surface-area heuristic. Example build times
+were about a quarter of a second for 60,000 triangles and four seconds
+for a million.
 
-Random numbers are stratified: each pixel walks a two-dimensional
-low-discrepancy sequence per pair of dimensions -- R2 for the first, Kronecker
-lattices on square roots of primes for the rest -- from a random start of its
-own. A pixel's first samples cover the key's disc, the diffusion radii and the
-bounce hemisphere evenly, and the pixels stay uncorrelated, so what noise is
-left is fine grain; sixteen samples look about as clean as the 128 of white
-noise the mode used to default to, and the default is now 64.
+Each interior node packs both child boxes into four texels. The shader
+tests them together, visits the nearer child first and pushes the farther
+one onto a short stack. A close hit can rule out the farther box entirely.
+Shadow rays stop at the first hit.
+
+Each triangle uses one corner and two edges, with a scale-dependent
+threshold for degeneracy. A separate table holds normals and the colours
+of scene props. Only the nearest hit needs that lookup. Power-of-two
+table widths let the shader address texels with a shift and a mask.
+The tables must fit both the driver's texture limits and the range of
+integers that float32 represents exactly. If they don't fit, the caption
+explains why and the preview stays available. Turning off idle refinement
+skips geometry preparation.
+
+### Keeping the preview responsive
+
+Inlined ray queries can push up register use across the whole shader.
+A single traversal loop handles the light, backlight, diffusion, bounce
+and HDRI rays in sequence. Later queries reuse earlier results, such as
+the exit point of a backlight ray. The viewer compiles two variants of
+the mesh shader, `MESH_FRAGMENT` and `MESH_TRACE_FRAGMENT`, with a fixed
+`uSkinTrace` in each. Only the tracing variant pays that register cost.
+
+Each pixel starts at a different random point in a low-discrepancy
+sequence. The first pair of dimensions uses R2. The remaining pairs use
+Kronecker lattices based on square roots of primes. Even the first few
+samples spread across the key light's disc, diffusion radii and bounce
+hemisphere. In earlier visual comparisons, 16 stratified samples looked
+about as clean as 128 white-noise samples. The current default is 64.
 
 ## The HDRI
 
-With the **Lighting** set to an HDRI, the preview reads the map's irradiance
-from its nine spherical-harmonic coefficients (`core/environment.py`), with the
-higher bands softened per channel by the diffusion length against the local
-curvature -- the harmonic counterpart of the pre-integrated wrap -- and takes
-the dominant light's share out where the shadow map, cast from it, says it is
-blocked. The reflection is the map's mip level whose texels are as wide as the
-lobe, `log2(width * alpha / 2 pi)`.
+In the preview, nine spherical-harmonic coefficients from
+`core/environment.py` describe the map's irradiance. Local curvature
+and each colour channel's diffusion length determine how much to soften
+the higher bands. Where the shadow map shows an obstruction, the shader
+subtracts the dominant light's contribution. For reflections it chooses
+the mip level whose texels span the width of the lobe,
+`log2(width * alpha / 2 pi)`.
 
-Traced, the map is a third light. Each sample picks a direction in proportion
-to the light arriving along it, from a marginal and a conditional distribution
-over a 256-wide copy of the map, and that direction carries the backlight
-through thin places. The diffuse is a ratio estimator: the harmonic irradiance,
-scaled by the share of the light that two rays -- the importance-sampled one
-and a cosine-distributed one -- find unblocked, each weighted by the light it
-would have brought. Radiance over density through one direction a sample is a
-whole panorama squeezed through a keyhole and is grainy for a long time; the
-ratio's noise is only the visibility's. A bounce that misses sees the studio
-sky and not the map, which was already counted as a light.
+During refinement the HDRI becomes a third light. A 256-pixel-wide copy
+of the map supplies marginal and conditional distributions for choosing
+a direction. Brighter parts of the room get more samples. The same
+direction supplies backlighting through thin parts of the mesh.
+
+A single direction gives a noisy estimate of the entire room's diffuse
+light. We already have the harmonic irradiance, so we use the rays to
+estimate how much light reaches the surface. One ray samples the map by
+brightness and a second follows a cosine distribution. Their weights
+reflect how much light each would contribute. The fraction that gets
+through scales the harmonic irradiance. A bounce that misses sees the
+studio sky, avoiding a second contribution from the HDRI.
 
 Two RGBA32F histories alternate; a separate float frame supplies the next sample.
 Samples are averaged in linear radiance with an online mean. Skin uses an

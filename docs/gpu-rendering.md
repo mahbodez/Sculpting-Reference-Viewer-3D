@@ -1,26 +1,29 @@
 # GPU rendering and DLSS on Windows
 
-The standard 2.10.0 desktop download omits the optional NVIDIA components.
-Use the source copy below and launch it with `run.py` each time. You can
-keep the standalone viewer installed.
+If you want faster final renders, start with **CUDA**. It lets your NVIDIA
+GPU trace rays for both the preview and the finished image. If that's all
+you need, finish step 1 and skip to [launching the viewer](#3-launch-and-verify).
 
-| What you want | What to install |
-| --- | --- |
-| Faster path tracing in the viewport and final renders | CUDA support in step 1 |
-| A full-size viewport reconstructed from fewer traced pixels | DLSS Super Resolution in step 2 |
-| Both on an RTX GPU | Complete both steps |
+If the view lags when you turn a model, try **DLSS Super Resolution** too.
+It uses an RTX GPU to fill in the preview from a smaller image. You can
+use it even if the CPU traces the rays.
 
-DLSS Super Resolution affects the preview only. The separate **DLSS 5 Neural
-Rendering** controls relight an image and use a different engine. You can
-leave them off. The denoiser also has its own device setting.
+The Windows download for 2.10.0 leaves out both options. These steps set
+up a separate copy of the viewer, so you can keep your existing installation.
 
 ## 1. Set up the viewer and CUDA
 
-Use 64-bit Windows, [Git](https://git-scm.com/downloads/win), 64-bit
-[Python 3.11](https://www.python.org/downloads/windows/) with the Python
-launcher, and an NVIDIA GPU with a CUDA 12 compatible
-[driver](https://www.nvidia.com/en-us/drivers/). Open Command Prompt in
-a writable folder. Run each command separately.
+On 64-bit Windows, install [Git](https://git-scm.com/downloads/win) and
+[64-bit Python 3.11](https://www.python.org/downloads/windows/) with the
+Python launcher. You'll also need an [NVIDIA driver](https://www.nvidia.com/en-us/drivers/)
+that supports CUDA 12.
+
+Open Command Prompt in the folder where you want to keep the project.
+Run `nvidia-smi` first. If your GPU appears in the list, continue with
+the remaining commands.
+
+**Using DLSS with CPU tracing?** Replace `".[gpu]"` with `.` on the
+install line and skip the last command.
 
 ```bat
 nvidia-smi
@@ -32,21 +35,22 @@ py -3.11 -m venv .venv
 .venv\Scripts\python.exe -c "from numba import cuda; print(cuda.is_available())"
 ```
 
-Check that `nvidia-smi` lists your GPU and the final command prints
-`True`. The GPU extra installs the CUDA Python dependencies. If you only
-want DLSS with CPU tracing, replace `".[gpu]"` with `.` and skip the
-CUDA check.
+The last command checks whether Python can use CUDA. If it prints
+`True`, you're ready to render on the GPU. If it prints `False`,
+see [Troubleshooting](#troubleshooting).
 
 ## 2. Build DLSS Super Resolution (optional)
 
-You need an NVIDIA RTX GPU. In Visual Studio Installer, install the
-**Desktop development with C++** workload with MSVC x64 tools and a
-Windows SDK. The standalone Visual Studio Build Tools are sufficient.
+For this step you'll need an NVIDIA RTX GPU and a C++ compiler. The
+standalone Visual Studio Build Tools will do. In Visual Studio Installer,
+choose **Desktop development with C++** and make sure the MSVC x64 tools
+and a Windows SDK are selected.
 
 Open **x64 Native Tools Command Prompt for VS** from the Start menu.
-Use `cd /d` to return to the `refview` folder created above. These commands
-fetch the tested revision of the [NVIDIA SDK](https://github.com/NVIDIA/DLSS)
-into a sibling folder and build the viewer's bridge.
+Change back to the project folder with `cd /d C:\path\to\refview`,
+using the path on your machine. The commands below put the tested
+[NVIDIA SDK](https://github.com/NVIDIA/DLSS) revision next to the project
+and build the DLL that connects the viewer to DLSS.
 
 ```bat
 git clone --filter=blob:none --no-checkout https://github.com/NVIDIA/DLSS.git ..\refview-dlss-sdk
@@ -61,20 +65,23 @@ You only need to build once for this version.
 
 ## 3. Launch and verify
 
-From the `refview` folder, run this command each time you want to open the viewer.
+Launch this copy from the `refview` folder. Your usual desktop shortcut
+will still open the standalone version.
 
 ```bat
 .venv\Scripts\python.exe run.py
 ```
 
-1. Open a model. In **Render → Method → Render device**, select
-   **GPU (NVIDIA CUDA)** if you installed CUDA.
-2. If you built DLSS, check **Render → Rendered Viewport → DLSS Super Resolution**.
-3. Press **Shift+F12**. The first render may take tens of seconds to compile.
-   Check the viewport caption for your GPU name and **DLSS Super Resolution**.
-   Orbit the model and pause to see the image refine.
-4. Press **F12** to test a final render. GPU tracing still applies and DLSS
-   leaves your chosen output resolution unchanged.
+1. Open a model. If you installed CUDA, choose **Render → Method →
+   Render device → GPU (NVIDIA CUDA)**. The denoiser has its own device setting.
+2. If you built the DLL, tick **Render → Rendered Viewport → DLSS Super Resolution**.
+   You can leave **DLSS 5 Neural Rendering** off. That control relights the image.
+3. Press **Shift+F12** and give the first render a little time. Compiling
+   the kernels can take tens of seconds. The caption shows the device
+   tracing the rays and says **DLSS Super Resolution** when it's active.
+4. Orbit the model, then pause. You should see the detail sharpen as the
+   preview settles. Press **F12** for a final render at your chosen output
+   resolution. It uses the same tracing device and skips DLSS upscaling.
 
 ## Troubleshooting
 
