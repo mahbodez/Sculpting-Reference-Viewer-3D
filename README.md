@@ -93,6 +93,7 @@ Built with PySide6 and OpenGL 3.3.
 | Left drag | Orbit around the point under the cursor, on the camera-facing plane through the object centre |
 | Right or middle drag | Pan |
 | Wheel | Zoom towards whatever the cursor is over |
+| Right click | Open the viewport menu. Choose **Customize Menu…** to check commands and drag them into order. The layout saves your choices. |
 | Alt + left drag | Orbit even while a tool is armed |
 | Alt + click | Make the object under the cursor active, whichever tool is armed |
 | Shift + left drag | Orbit in whole steps of the snap angle (15° by default) |
@@ -829,8 +830,15 @@ for the model, limits and extension points.
 
 **Render**
 
-The **Render** panel path-traces the view on the processor, with every
-core — a real render, not the viewport's approximation of one. Press `F12`
+See the [Windows GPU rendering and DLSS setup guide](docs/gpu-rendering.md)
+for installation, verification and troubleshooting.
+
+Under **Render → Method → Render device**, choose **CPU** (default) or
+**GPU (NVIDIA CUDA)**. For CUDA, install the GPU extra from the project root
+with `python -m pip install -e ".[gpu]"` in your environment and use a
+CUDA 12 compatible NVIDIA driver. The first GPU render compiles the kernels
+and can take a while. The choice applies to both final images and rendered
+previews. Denoising has its own device setting. Press `F12`
 (**Render → Render Image**) and the **Render window** fills in, bucket by
 bucket or pass by pass; `Esc` stops it, `Ctrl+S` saves it as PNG (8 or
 16 bits) or OpenEXR, and **Save all passes** writes the beauty, denoised,
@@ -838,6 +846,12 @@ albedo, normal and depth passes into one multilayer EXR. The view transform
 and exposure can be changed on the finished picture without rendering again.
 `Shift+F12` turns on the **rendered viewport**: the view itself, path-traced
 and denoised while you work in it, coarse as it turns and sharp once it stops.
+
+On Windows with an NVIDIA RTX GPU, enable **Render → Rendered Viewport →
+DLSS Super Resolution** to trace fewer pixels and reconstruct the viewport
+at full size. Select **GPU (NVIDIA CUDA)** under **Method** for CUDA tracing. The first
+frame can take several seconds while the kernels compile. Final renders
+keep their own resolution. See the [DLSS setup instructions](docs/path-tracer.md#dlss-super-resolution).
 
 What you set up in the Shading panel is what renders. PBR, Lambert, Phong,
 Blinn-Phong and High Quality become the materials they describe, lit by the
@@ -1048,7 +1062,7 @@ publishes the three archives to a GitHub release automatically.
 
 ### Requirements
 
-- Python 3.10+, a GPU with OpenGL 3.3 core profile.
+- Python 3.11+, a GPU with OpenGL 3.3 core profile.
 - PySide6 is pinned below 6.8: newer Qt builds need a more recent MSVC runtime
   than many Windows machines have installed, and fail with
   `DLL load failed while importing QtCore`.
@@ -1137,7 +1151,7 @@ src/refview/
              the shaders themselves, a file a stage, with the pieces several
              share -- the cross-section, the HDRI, the skin -- pulled in by
              #include
-  trace/     the CPU path tracer: numba kernels for the BVH, the materials,
+  trace/     the CPU and CUDA path tracer: numba kernels for the BVH, the materials,
              the lights, the skin and the integrator, the film and its
              colour, the render jobs that run them across the cores, and
              the denoisers (Open Image Denoise, OptiX through ctypes, and a

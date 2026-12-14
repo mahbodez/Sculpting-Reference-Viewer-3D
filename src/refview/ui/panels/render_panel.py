@@ -31,6 +31,7 @@ from ...core.path_trace import (
     NeuralStyle,
     OutputFormat,
     PixelFilter,
+    RenderDevice,
     RenderMethod,
     ViewTransform,
     mode_note,
@@ -252,6 +253,13 @@ class RenderPanel(Panel):
 
     def _build_method(self) -> None:
         box, form = form_group("Method")
+        self._render_device = QComboBox()
+        self._render_device.addItem("CPU", RenderDevice.CPU.value)
+        self._render_device.addItem("GPU (NVIDIA CUDA)", RenderDevice.GPU.value)
+        self._render_device.setToolTip(
+            "Path tracing device for images and previews. GPU requires CUDA support.\n"
+            "The denoiser has its own device setting.")
+        form.addRow("Render device", self._render_device)
         self._method = QComboBox()
         for method in RenderMethod:
             self._method.addItem(method.label, method.value)
@@ -459,6 +467,12 @@ class RenderPanel(Panel):
     def _build_preview(self) -> None:
         box, form = collapsible_group("Rendered Viewport")
         box.setToolTip("The rendered viewport's own settings, kept light so it stays quick")
+        self._dlss = QCheckBox("DLSS Super Resolution")
+        self._dlss.setToolTip(
+            "Use NVIDIA RTX to reconstruct the viewport at full size. Traces up to "
+            "one third resolution while still and one fifth while moving. For fastest "
+            "results select GPU under Method. Requires the Windows DLSS runtime.")
+        form.addRow("", self._dlss)
         form.addRow("Resolution", self._slider(
             "preview.resolution", 2, 0.05, " × view",
             "The share of the view's pixels traced once it is still"))
@@ -506,6 +520,7 @@ class RenderPanel(Panel):
                 lambda value, owner=owner, field=field, whole=whole: self._set(
                     owner, field, int(round(value)) if whole else float(value)))
         combos = (
+            (self._render_device, "performance", "device", RenderDevice),
             (self._format, "output", "format", OutputFormat),
             (self._method, "performance", "method", RenderMethod),
             (self._bucket_order, "performance", "bucket_order", BucketOrder),
@@ -534,6 +549,7 @@ class RenderPanel(Panel):
             (self._focus_target, "lens", "focus_on_target"),
             (self._denoise_final, "denoise", "final"),
             (self._denoise_preview, "denoise", "preview"),
+            (self._dlss, "preview", "dlss"),
             (self._use_albedo, "denoise", "use_albedo"),
             (self._use_normal, "denoise", "use_normal"),
             (self._prefilter, "denoise", "prefilter_guides"),
@@ -640,6 +656,7 @@ class RenderPanel(Panel):
             for combo, value in (
                 (self._format, trace.output.format.value),
                 (self._method, trace.performance.method.value),
+                (self._render_device, trace.performance.device.value),
                 (self._bucket_order, trace.performance.bucket_order.value),
                 (self._filter, trace.film.filter.value),
                 (self._transform, trace.color.view_transform.value),
@@ -663,6 +680,7 @@ class RenderPanel(Panel):
                 (self._focus_target, trace.lens.focus_on_target),
                 (self._denoise_final, trace.denoise.final),
                 (self._denoise_preview, trace.denoise.preview),
+                (self._dlss, trace.preview.dlss),
                 (self._use_albedo, trace.denoise.use_albedo),
                 (self._use_normal, trace.denoise.use_normal),
                 (self._prefilter, trace.denoise.prefilter_guides),
@@ -699,6 +717,9 @@ class RenderPanel(Panel):
         clay = mode in (ShadingMode.MATCAP, ShadingMode.NORMALS, ShadingMode.CONTOUR)
         self._mode_note.setText(mode_note(self.state.render))
         bucket = trace.performance.method is RenderMethod.BUCKET
+        cpu = trace.performance.device is RenderDevice.CPU
+        self._threads.setEnabled(cpu)
+        self._low_priority.setEnabled(cpu)
         self._method_form.setRowVisible(self._bucket_size, bucket)
         self._method_form.setRowVisible(self._bucket_order, bucket)
         dof = trace.lens.depth_of_field

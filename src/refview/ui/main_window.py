@@ -26,6 +26,7 @@ from ..core.update_check import Release
 from ..paths import ENVIRONMENT_SUFFIXES, model_dir
 from ..render.texture import MatcapLoadError
 from ..wakelock import WakeLock
+from .context_menu import ViewportMenu
 from .elements.clone import carried, in_flight
 from .elements.keys import COMMAND_PROPERTY, KeyGesture
 from .elements.naming import lookup, slug
@@ -438,6 +439,10 @@ class MainWindow(QMainWindow):
         self._build_docks()
         self._build_menus()
         self._build_viewport_shortcuts()
+        self._viewport_menu = ViewportMenu(
+            self, self._workspace, self._binder, self._hotkeys.map.commands())
+        self._viewport.customContextMenuRequested.connect(
+            lambda point: self._viewport_menu.popup(self._viewport.mapToGlobal(point)))
         self._speak_for_commands()
         self._binder.rebind()
         KeyGesture.instance().requested.connect(self._assign_hotkey)
@@ -770,6 +775,7 @@ class MainWindow(QMainWindow):
 
         def fill() -> None:
             menu.clear()
+            menu.addAction("Customize Viewport Menu…", lambda: self._viewport_menu.customize())
             self._menu_action(
                 menu, "&New Custom Panel", self._new_custom_panel, "Ctrl+Shift+N",
                 command="panels.new_custom",
@@ -1597,6 +1603,8 @@ class MainWindow(QMainWindow):
         # sweep away the ones the window already has.
         if self._state.session_layout.get("custom"):
             self._workspace.restore(self._state.session_layout)
+        else:
+            self._workspace.restore_menu(self._state.session_layout)
 
     def _refresh_panels(self) -> None:
         for panel in self._workspace.panels():

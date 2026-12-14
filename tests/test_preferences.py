@@ -329,6 +329,43 @@ def windows(store):
         QSettings().remove(key)
 
 
+def test_viewport_menu_and_render_device(windows, monkeypatch):
+    from PySide6.QtTest import QTest
+
+    from refview.core.path_trace import RenderDevice
+    from refview.ui.context_menu import DEFAULT_COMMANDS, MenuEditor
+
+    monkeypatch.setattr("refview.ui.main_window.MainWindow._start_update_check",
+                        lambda self, manual: None)
+    window = windows()
+    panel = window._render_panel
+    panel._render_device.setCurrentIndex(1)
+    assert window._state.path_trace.performance.device is RenderDevice.GPU
+    assert not panel._threads.isEnabled()
+    menu = window._viewport_menu
+    workspace = window._workspace
+    original = workspace.to_dict()
+    workspace.restore({"viewport_menu": ["edit.undo", "view.frame", "missing"]})
+    menu.rebuild()
+    assert menu.actions()[:2] == [window._undo_action, window._frame_action]
+    editor = MenuEditor(window, menu.labels, workspace.menu_commands)
+    assert editor.selection() == ["edit.undo", "view.frame"]
+    editor.populate(DEFAULT_COMMANDS)
+    assert editor.selection() == list(DEFAULT_COMMANDS)
+    workspace.restore(original)
+    viewport = window._viewport
+    button = QtCore.Qt.MouseButton.RightButton
+    QTest.mouseClick(viewport, button)
+    assert menu.isVisible()
+    menu.hide()
+    QTest.mousePress(viewport, button, pos=QtCore.QPoint(5, 5))
+    QTest.mouseMove(viewport, QtCore.QPoint(25, 25))
+    QTest.mouseRelease(viewport, button, pos=QtCore.QPoint(25, 25))
+    assert not menu.isVisible()
+    QTest.mouseClick(viewport, button, QtCore.Qt.KeyboardModifier.ShiftModifier)
+    assert not menu.isVisible()
+
+
 def test_the_model_last_opened_comes_back(windows, model):
     """A session is not the only thing worth carrying on from."""
     windows().open_model(model)
@@ -341,13 +378,16 @@ def test_the_model_last_opened_comes_back(windows, model):
 def test_a_saved_session_beats_the_model_it_was_saved_from(windows, model, tmp_path):
     first = windows()
     first.open_model(model)
+    first._workspace.menu_commands = ["view.frame", "render.image"]
     session = tmp_path / "work.refview"
     first._state.save_session(session, layout=first._workspace.to_dict())
     first._remember_session(session)
 
     next_time = windows()
+    next_time._workspace.menu_commands = []
     assert next_time.reopen_last_session()
     assert next_time._session_path == session
+    assert next_time._workspace.menu_commands == ["view.frame", "render.image"]
 
 
 def test_opening_another_model_forgets_the_session_belonging_to_the_last(

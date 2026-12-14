@@ -239,7 +239,7 @@ def stats_text(result: RenderResult) -> str:
     elif stats.state is JobState.CANCELLED:
         parts.append(f"stopped at {_duration(stats.elapsed)}")
     parts.append(f"{stats.rays_per_second / 1e6:.1f} M rays/s")
-    parts.append(f"{stats.threads} threads")
+    parts.append(f"{stats.threads} threads" if stats.device == "CPU" else stats.device)
     parts.append(f"{stats.memory_bytes / 2 ** 20:.0f} MB")
     if result.denoiser:
         parts.append(f"denoised: {result.denoiser}")

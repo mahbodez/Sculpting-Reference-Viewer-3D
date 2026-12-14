@@ -1,7 +1,7 @@
 # Path tracer
 
 The Render panel's engine is a unidirectional path tracer that runs on the
-processor, written in Python and compiled to machine code by numba. It lives
+CPU or an NVIDIA GPU, written in Python and compiled by numba. It lives
 in `src/refview/trace/`, imports neither Qt nor OpenGL, and is loaded the
 first time something is rendered, so the viewer starts as fast as it did
 without it. These notes describe what it computes, where its limits are,
@@ -151,7 +151,12 @@ viewport, so a render matches the refined view it was made from.
 
 ## Jobs
 
-`RenderJob` (`trace/job.py`) runs `render_tile` on a thread pool of
+On CUDA, a single worker uploads the compiled scene and launches one GPU
+thread per pixel in each tile. Both devices call the same sample integrator
+and accumulate the same film passes. The host combines tile sums, evaluates
+adaptive convergence and checks for cancellation between launches.
+
+On CPU, `RenderJob` (`trace/job.py`) runs `render_tile` on a thread pool of
 `cores - 1` threads by default, below normal priority on Windows. The kernels
 release the GIL, so the interface stays responsive.
 
@@ -206,6 +211,34 @@ made it. **Auto** tries, in order:
 Every backend failure becomes an "unavailable" reason in the panel's
 denoiser list rather than an error. The rendered viewport denoises a few
 times a second on a GPU and about once a second on the processor.
+
+## DLSS Super Resolution
+
+Turn on **DLSS Super Resolution** in the Render panel's **Rendered Viewport**
+group and press **Shift+F12**. The checkbox is saved with the session.
+For the fastest previews, select GPU tracing on a CUDA-capable installation.
+CPU tracing can also feed the RTX upscaler. Final renders are unchanged.
+
+While the camera moves, the tracer takes one sample per pixel at up to
+one fifth of the viewport width and height. It keeps cached geometry on
+the GPU and picks up the newest camera after each frame. Once still, it
+refines at up to one third of each dimension with the usual denoising
+and optional Neural Rendering. Lower resolution slider values still apply.
+The low input resolution can soften fine details or show noise during motion.
+
+The optional Windows x64 bridge uses the [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS)
+and a private D3D11 device. To build it from source, use an x64 Visual Studio
+developer command prompt with the Windows SDK installed. With the NVIDIA
+repository checked out locally (tested at `9981c6350dc58c0ce21f024fd65e31e851c31689`),
+run `tools\build_dlss.cmd C:\path\to\DLSS` from the viewer repository.
+This places the bridge, NVIDIA release runtime and license in the ignored
+`resources/dlss` directory. Missing DLLs or an NGX error restore the normal
+preview and show the reason in the viewport. Toggle DLSS off and on to retry.
+
+The worker supplies display RGB, projected first-hit depth, camera motion
+in input pixels and the moving frame's Halton jitter. Changes to geometry,
+lighting or resolution reset history. The viewport accepts one reconstruction
+at a time and skips intermediate frames when the GPU falls behind.
 
 ## DLSS 5 Neural Rendering
 
@@ -272,10 +305,8 @@ repository and the release spec bundles with the rest of `resources/`.
 
 ## Limits
 
-- One CPU engine. The kernels take scalars and named tuples of arrays and
-  allocate nothing in their loops, so `numba.cuda` could compile the same
-  source later, and the flattened BVH is what an OptiX backend would upload.
-  No GPU rendering is done in 2.8.0.
+- GPU tracing requires the optional CUDA dependencies. The scene and a tile
+  of film must fit in device memory. Select CPU for other hardware.
 - No textures: the viewer's materials are uniform, so the tracer's are too.
 - No motion blur, volumes or spectral rendering. Skin scattering is RGB
   diffusion, as on the GPU.

@@ -147,6 +147,8 @@ class Params(NamedTuple):
     #: for an orthographic camera.
     pixel_spread: float
     ortho_footprint: float
+    jitter_x: float = 0.0
+    jitter_y: float = 0.0
 
 
 @dataclass

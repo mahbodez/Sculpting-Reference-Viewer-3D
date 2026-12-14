@@ -45,6 +45,47 @@ def test_the_panel_shows_the_settings(panel):
     assert "px" in panel._memory.text()
 
 
+def test_dlss_is_preview_only(panel):
+    trace = panel.state.path_trace
+    assert not panel._dlss.isChecked()
+    panel._dlss.click()
+    assert trace.preview.dlss
+    assert not trace.neural.preview and not trace.neural.final
+    assert trace.preset == "Final"
+
+
+def test_dlss_restores_normal_preview_on_failure(app, monkeypatch):
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+
+    from refview.ui.render_preview import ViewportRenderPreview
+
+    view = QtCore.QObject()
+    view.state = ViewerState()
+    view.renderer = SimpleNamespace(content_revision=1)
+    preview = ViewportRenderPreview(view)
+    preview.enabled = True
+    view.state.path_trace.preview.dlss = True
+    requests = []
+    monkeypatch.setattr(preview, "_restart", lambda *args: requests.append(args))
+    preview.frame(1200, 900, False)
+    assert requests[-1] == (400, 300, False, (1200, 900))
+    preview.frame(1200, 900, True)
+    assert requests[-1] == (240, 180, True, (1200, 900))
+    job = object()
+    future = Future()
+    future.set_exception(RuntimeError("unsupported device"))
+    preview._dlss_pending = (job, (), future)
+    preview._update_dlss(job, ((1200, 900), None, (), True), False)
+    preview.frame(1200, 900, True)
+    assert requests[-1] == (300, 225, True, None)
+    assert preview._dlss_error == "unsupported device"
+    view.state.path_trace.preview.dlss = False
+    preview.frame(1200, 900, True)
+    assert preview._dlss_error is None
+    preview.shutdown()
+
+
 def test_a_preset_applies_and_an_edit_leaves_it(panel):
     state = panel.state
     heard = []

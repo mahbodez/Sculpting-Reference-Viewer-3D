@@ -18,9 +18,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, fields, is_dataclass, replace
-from enum import Enum
+from enum import Enum, StrEnum
 
 from .settings import Color, RenderSettings, ShadingMode
+
+
+class RenderDevice(StrEnum):
+    CPU = "cpu"
+    GPU = "gpu"
 
 
 class RenderMethod(str, Enum):
@@ -366,6 +371,7 @@ class LensSettings:
 
 @dataclass
 class PerformanceSettings:
+    device: RenderDevice = RenderDevice.CPU
     method: RenderMethod = RenderMethod.PROGRESSIVE
     #: A bucket's side, in pixels.
     bucket_size: int = 32
@@ -386,6 +392,7 @@ class PreviewSettings:
     noise_threshold: float = 0.02
     #: The share traced while the view is being turned.
     interactive_resolution: float = 0.25
+    dlss: bool = False
 
 
 @dataclass

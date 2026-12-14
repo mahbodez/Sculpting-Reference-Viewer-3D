@@ -1,4 +1,4 @@
-"""The CPU path tracer: numpy and numba, never Qt and never OpenGL.
+"""The CPU and CUDA path tracer: numpy and numba, never Qt and never OpenGL.
 
 Importing this package is cheap; numba itself is loaded only when a module
 that compiles kernels is imported, which the interface does the first time a

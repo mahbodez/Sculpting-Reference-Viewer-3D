@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from ..core.path_trace import PathTraceSettings
+from ..core.path_trace import PathTraceSettings, RenderDevice
 from ..wakelock import ThreadWakeLock
 from .state import ViewerState
 
@@ -197,7 +197,7 @@ class RenderController(QObject):
         self.cancel()
         from ..trace.warmup import is_warm
 
-        cold = not is_warm()
+        cold = inputs.path_trace.performance.device is RenderDevice.CPU and not is_warm()
 
         def work(progress):
             from ..trace.scene import SceneCache, compile_scene
@@ -248,7 +248,8 @@ class RenderController(QObject):
         self._wake.set_held(True)
         job.start()
         self._timer.start()
-        self._set_status(f"Rendering on {job.threads} threads")
+        self._set_status("Preparing CUDA renderer..." if job.use_gpu
+                         else f"Rendering on {job.threads} threads")
         self.started.emit(result)
 
     def _poll(self) -> None:
@@ -258,6 +259,10 @@ class RenderController(QObject):
             return
         result = self._result
         result.stats = job.stats()
+        if job.use_gpu and result.stats.samples_done:
+            status = f"Rendering on {result.stats.device}"
+            if self._status != status:
+                self._set_status(status)
         dirty = job.take_dirty()
         self.progressed.emit(result, dirty)
         if result.stats.state.finished:

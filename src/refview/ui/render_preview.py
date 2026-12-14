@@ -28,6 +28,7 @@ import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QImage
 
+from ..core.path_trace import RenderDevice, RenderMethod
 from ..trace.neural import MIN_SIDE, engine_dir
 
 #: How long the view must be still before the preview renders at its full resolution.
@@ -56,6 +57,12 @@ class ViewportRenderPreview(QObject):
         self._stop = False
         self._worker: threading.Thread | None = None
         self._job = None
+        self._job_frame = None
+        self._dlss = None
+        self._dlss_error = None
+        self._dlss_pending = None
+        self._dlss_image = None
+        self._dlss_dirty = False
         self._job_serial = -1
         self._job_started = 0.0
         self._error: str | None = None
@@ -103,6 +110,7 @@ class ViewportRenderPreview(QObject):
         else:
             self._key = None
             self._cancel_job()
+            self._stop_dlss()
             self._image = None
             self._denoised = None
             self._forget_enhanced()
@@ -117,6 +125,7 @@ class ViewportRenderPreview(QObject):
 
     def shutdown(self) -> None:
         self.enabled = False
+        self._stop_dlss()
         with self._lock:
             self._stop = True
             self._wake.notify_all()
@@ -136,6 +145,7 @@ class ViewportRenderPreview(QObject):
 
     def _cancel_job(self) -> None:
         with self._lock:
+            self._serial += 1
             job = self._job
             self._job = None
             self._request = None
@@ -156,15 +166,26 @@ class ViewportRenderPreview(QObject):
             self._last_interaction = now
         moving = interacting or now - self._last_interaction < SETTLE_SECONDS
         preview = self._state.path_trace.preview
+        if not preview.dlss and (self._dlss or self._dlss_error):
+            self._stop_dlss()
+        dlss = preview.dlss and not self._dlss_error
         share = preview.interactive_resolution if moving else preview.resolution
+        if dlss and min(width, height) >= 24:
+            # Trace fewer rays even at the default half-resolution preview.
+            share = min(share, 0.2 if moving else 1 / 3)
+        else:
+            dlss = False
+        interval = 16 if dlss else 40
+        if self._timer.interval() != interval:
+            self._timer.setInterval(interval)
         w = max(int(width * share), 8)
         h = max(int(height * share), 8)
         if self.suspended:
             return self._picture()
-        key = self._picture_key(w, h, width, height)
+        key = self._picture_key(w, h, width, height) + (moving, dlss)
         if key != self._key:
             self._key = key
-            self._restart(w, h, moving)
+            self._restart(w, h, moving, (width, height) if dlss else None)
         if moving and not interacting:
             # Come back once the view has settled, to render it sharp.
             QTimer.singleShot(int(SETTLE_SECONDS * 1000) + 10, self._viewport.update)
@@ -172,6 +193,8 @@ class ViewportRenderPreview(QObject):
 
     def _picture(self) -> QImage | None:
         """The best picture there is: enhanced, denoised, or as it is."""
+        if self._dlss_image is not None and self._state.path_trace.preview.dlss:
+            return self._dlss_image
         if self._enhanced is not None and self._state.path_trace.neural.preview:
             return self._enhanced
         return self._denoised if self._denoised is not None else self._image
@@ -181,7 +204,7 @@ class ViewportRenderPreview(QObject):
             return "Rendered: paused while the render runs"
         if self._error:
             return f"Rendered: {self._error}"
-        if self._compiling:
+        if self._compiling and self._job is None:
             from ..trace.warmup import is_warm
 
             return ("Rendered: compiling render kernels (first run only)..." if not is_warm()
@@ -190,10 +213,17 @@ class ViewportRenderPreview(QObject):
         if job is None:
             return "Rendered"
         stats = job.stats()
-        text = (f"Rendered  ·  {stats.samples_done:.0f}/{stats.samples_target} spp  ·  "
+        if stats.error:
+            return f"Rendered: {stats.error}"
+        text = (f"Rendered  ·  {stats.device}  ·  "
+                f"{stats.samples_done:.0f}/{stats.samples_target} spp  ·  "
                 f"{stats.elapsed:.1f} s")
         if self._denoised is not None:
             text += "  ·  denoised"
+        if self._dlss_error:
+            text += f"  ·  DLSS unavailable: {self._dlss_error}"
+        elif self._dlss_image is not None:
+            text += "  ·  DLSS Super Resolution"
         if self._state.path_trace.neural.preview:
             if self._enhanced is not None:
                 text += "  ·  DLSS 5 Neural Rendering"
@@ -216,11 +246,13 @@ class ViewportRenderPreview(QObject):
             None if body is None else body.key,
         )
 
-    def _restart(self, w: int, h: int, moving: bool) -> None:
+    def _restart(self, w: int, h: int, moving: bool, target) -> None:
         inputs = self._viewport.trace_inputs(w, h, framed=False)
+        # Keep history across camera motion only. Other changes invalidate it.
+        history = self._key[2:] + (repr(inputs.path_trace.color),)
         with self._lock:
             self._serial += 1
-            self._request = (self._serial, inputs, moving)
+            self._request = (self._serial, inputs, moving, target, history)
             self._wake.notify_all()
         if self._worker is None or not self._worker.is_alive():
             self._stop = False
@@ -236,17 +268,19 @@ class ViewportRenderPreview(QObject):
         from ..trace.warmup import is_warm, warm_up
 
         cache = SceneCache()
+        renderer = None
+        phase = 0
         while True:
             with self._lock:
                 while self._request is None and not self._stop:
                     self._wake.wait()
                 if self._stop:
                     return
-                serial, inputs, moving = self._request
+                serial, inputs, moving, target, history = self._request
                 self._request = None
             self._compiling = True
             try:
-                if not is_warm():
+                if inputs.path_trace.performance.device is RenderDevice.CPU and not is_warm():
                     warm_up()
                 scene = compile_scene(inputs, cache)
             except Exception as error:  # noqa: BLE001 -- shown in the caption
@@ -257,41 +291,84 @@ class ViewportRenderPreview(QObject):
                 self._compiling = False
             trace = inputs.path_trace
             preview = trace.preview
+            if moving and target:
+                from ..trace.dlss import jitter
+
+                phase = phase % 128 + 1
+                dx, dy = jitter(phase)
+                # All primary rays share the offset reported to NGX during motion.
+                scene.params = scene.params._replace(
+                    jitter_x=dx, jitter_y=dy, filter_table=np.zeros(2, np.float64))
             job = RenderJob(
                 scene, trace, samples=1 if moving else preview.samples,
                 noise_threshold=0.0 if moving else preview.noise_threshold,
                 min_samples=4, time_limit=0.0, threads=max(1, default_threads() - 1),
-                passes=trace.denoise.preview,
+                passes=trace.denoise.preview or target is not None,
             )
-            from ..core.path_trace import RenderMethod
-
             job.method = RenderMethod.PROGRESSIVE
             with self._lock:
-                if serial != self._serial or self._stop:
+                if self._stop or (serial != self._serial and
+                                  not (moving and target and self._request)):
                     continue
                 old = self._job
-                self._job = job
-                self._job_serial = serial
             if old is not None:
                 old.cancel()
+                if old.use_gpu:
+                    # Avoid queuing a scene upload per mouse move during CUDA compilation.
+                    old.wait()
             self._job_started = time.perf_counter()
-            job.start()
+            # Finish one frame even if more mouse moves arrive while tracing.
+            # The next iteration picks up only the newest camera.
+            interactive = moving and target is not None
+            if interactive and job.use_gpu:
+                renderer = job.run_gpu_preview(renderer)
+            else:
+                renderer = None
+                if interactive:
+                    job.run()
+            with self._lock:
+                if self._stop or (serial != self._serial and not (
+                        interactive and self._request and self._request[4] == history)):
+                    continue
+                if not interactive:
+                    job.start()
+                self._job_frame = (target, inputs.camera, history, moving)
+                self._job_serial = serial
+                self._job = job
 
     # -- developing, on the interface thread --------------------------------------
 
     def _tick(self) -> None:
-        job = self._job
+        with self._lock:
+            job = self._job
+            frame = self._job_frame
         if job is None:
             if self._compiling:
                 self.updated.emit()
             return
         if job is not self._shown_job:
+            self._error = None
             # A new picture: what was denoised belongs to the old one.
             self._shown_job = job
+            self._dlss_dirty = False
+            if not frame[0]:
+                self._dlss_image = None
             self._denoised = None
             self._denoised_samples = 0.0
             self._forget_enhanced()
+        if job.state.finished and job.stats().error:
+            if self._error is None:
+                self._error = job.stats().error
+                self.updated.emit()
+            return
         dirty = job.take_dirty()
+        if frame[0] and frame[3]:
+            if dirty:
+                self._develop(job)
+                self.updated.emit()
+            self._update_dlss(job, frame, bool(dirty))
+            return
+        previous = (self._denoised, self._enhanced)
         if dirty or self._image is None or self._bytes is None \
                 or self._bytes.shape[:2] != (job.height, job.width):
             self._develop(job)
@@ -307,6 +384,59 @@ class ViewportRenderPreview(QObject):
         self._collect_denoise(job)
         self._collect_enhance(job)
         self._maybe_enhance(job)
+        if frame[0]:
+            changed = previous[0] is not self._denoised or previous[1] is not self._enhanced
+            self._update_dlss(job, frame, changed or (dirty and self._denoised is None))
+
+    def _stop_dlss(self):
+        if self._dlss:
+            self._dlss.shutdown()
+        self._dlss = self._dlss_pending = self._dlss_image = self._dlss_error = None
+        self._dlss_dirty = False
+
+    def _update_dlss(self, job, frame, changed):
+        """One frame in flight, plus the latest available film. Never queue a drag."""
+        if not self._state.path_trace.preview.dlss or self._dlss_error:
+            return
+        target, camera, history, moving = frame
+        self._dlss_dirty |= bool(changed)
+        if self._dlss_pending:
+            owner, key, future = self._dlss_pending
+            if not future.done():
+                return
+            self._dlss_pending = None
+            try:
+                pixels = future.result()
+            except Exception as error:
+                self._stop_dlss()
+                self._dlss_error = str(error) or type(error).__name__
+                self._key = None
+                self.updated.emit()
+                return
+            if owner is job or (moving and key == history):
+                self._dlss_image = QImage(pixels.data, *target, target[0] * 4,
+                                          QImage.Format.Format_RGBX8888).copy()
+                self.updated.emit()
+        if not self._dlss_dirty or not job.film.count.all():
+            return
+        from ..trace.dlss import DlssWorker
+
+        if self._dlss is None:
+            self._dlss = DlssWorker()
+        pixels = self._bytes
+        if self._enhanced is not None and self._state.path_trace.neural.preview:
+            pixels = self._enhanced_bytes
+        elif self._denoised is not None:
+            pixels = self._denoised_bytes
+        self._dlss_dirty = False
+        projection = camera.projection_matrix(job.width / job.height)
+        params = job.scene.params
+        distance = job.film.depth / np.maximum(job.film.hits, 1)
+        future = self._dlss.submit(pixels.copy(), distance, target, projection,
+                                   camera.view_matrix(), history,
+                                   params.ortho_back if params.ortho else 0.0,
+                                   (params.jitter_x, params.jitter_y))
+        self._dlss_pending = (job, history, future)
 
     def _colour_args(self, job):
         from ..trace.colour import TRANSFORM_CODES, exposure_scale

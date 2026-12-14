@@ -52,3 +52,4 @@ todo.md
 # The Neuroframe Engine for DLSS 5 Neural Rendering, bundled into release builds
 # only: its DLLs are Merserk's and NVIDIA's, never committed here.
 /resources/dlssnr/
+/resources/dlss/

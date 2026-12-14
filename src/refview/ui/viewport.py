@@ -181,6 +181,7 @@ class Viewport(QOpenGLWidget):
         self.frameSwapped.connect(self._frame_presented)
         self._press_position: tuple[float, float] | None = None
         self._travel = 0.0
+        self._menu_press = False
         #: Turning the lights with Shift and the right button: where the
         #: drag began, and the light's angles then, which are what the undo
         #: step and Esc go back to.
@@ -1285,6 +1286,8 @@ class Viewport(QOpenGLWidget):
         position = event.position()
         x, y = position.x(), position.y()
         self._press_position = (x, y)
+        self._menu_press = (event.button() == Qt.MouseButton.RightButton
+                            and event.modifiers() == Qt.KeyboardModifier.NoModifier)
         self._travel = 0.0
 
         if (
@@ -1377,6 +1380,8 @@ class Viewport(QOpenGLWidget):
             self._continue_annotation(x, y)
             return
         if self._navigation.is_dragging:
+            if self._menu_press and self._travel <= self.CLICK_TOLERANCE:
+                return
             if self._press_position is not None:
                 self._travel = max(
                     self._travel,
@@ -1437,6 +1442,11 @@ class Viewport(QOpenGLWidget):
         else:
             self._navigation.end()
             left = event.button() == Qt.MouseButton.LeftButton
+            if (self._menu_press and was_click and event.button() == Qt.MouseButton.RightButton
+                    and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                    and abs(position.x() - self._press_position[0])
+                    + abs(position.y() - self._press_position[1]) <= self.CLICK_TOLERANCE):
+                self.customContextMenuRequested.emit(position.toPoint())
             if was_click and left and self._orbit_override(event):
                 # Alt went down for an orbit that never travelled: an
                 # Alt-click, which picks an object whatever tool is armed.

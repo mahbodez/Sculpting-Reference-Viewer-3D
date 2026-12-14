@@ -24,6 +24,7 @@ from PySide6.QtCore import QByteArray, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import QCheckBox, QMainWindow, QTabBar, QWidget
 
 from ..core.hotkeys import CONTROL_PREFIX
+from .context_menu import DEFAULT_COMMANDS
 from .elements.clone import watch_tree
 from .elements.custom import CustomPanel
 from .elements.dock import PanelDock, make_switch
@@ -63,6 +64,7 @@ class Workspace(QObject):
         self._panels: dict[str, Panel] = {}
         #: The panels built by hand, keyed the same way.
         self._custom: dict[str, CustomPanel] = {}
+        self.menu_commands = list(DEFAULT_COMMANDS)
         #: The switch on each dock bar and each dock tab, with its panel.
         self._switches: list[tuple[QCheckBox, Panel]] = []
         #: Docks of hand-built panels that have been taken away, kept rather
@@ -314,10 +316,17 @@ class Workspace(QObject):
     def to_dict(self) -> dict:
         """The part of the layout Qt cannot describe."""
         return {
+            "viewport_menu": self.menu_commands.copy(),
             "custom": [
                 {"key": key, **panel.to_dict()} for key, panel in self._custom.items()
             ],
         }
+
+    def restore_menu(self, data: dict) -> None:
+        commands = data.get("viewport_menu")
+        if isinstance(commands, list):
+            self.menu_commands = list(dict.fromkeys(k for k in commands if isinstance(k, str)))
+            self.changed.emit()
 
     def restore(self, data: dict) -> None:
         """Rebuild the panels built by hand.  Call before :meth:`restore_state`.
@@ -326,6 +335,7 @@ class Workspace(QObject):
         rather than destroying them, so the ones built here are usually the
         same docks under new names.  See :meth:`remove_custom_panel`.
         """
+        self.restore_menu(data)
         for key in list(self._custom):
             self.remove_custom_panel(key)
         for entry in data.get("custom") or []:

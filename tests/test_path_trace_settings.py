@@ -12,6 +12,7 @@ from refview.core.path_trace import (
     DenoiserBackend,
     OutputFormat,
     PathTraceSettings,
+    RenderDevice,
     RenderMethod,
     ViewTransform,
 )
@@ -107,14 +108,17 @@ def test_path_trace_settings_survive_a_session_round_trip(tmp_path):
     trace.output.width, trace.output.height = 1234, 567
     trace.output.format = OutputFormat.EXR_HALF
     trace.performance.method = RenderMethod.BUCKET
+    trace.performance.device = RenderDevice.GPU
     trace.denoise.backend = DenoiserBackend.OPTIX
     trace.color.view_transform = ViewTransform.FILMIC
     trace.clay.color = (0.1, 0.2, 0.3)
     trace.safe_frame.show = True
+    trace.preview.dlss = True
     trace.preset = CUSTOM_PRESET
     loaded = Session.load(session.save(tmp_path / "s.refview.json"))
     assert loaded.path_trace == trace
     assert loaded.path_trace.performance.method is RenderMethod.BUCKET
+    assert loaded.path_trace.performance.device is RenderDevice.GPU
 
 
 def test_a_malformed_path_trace_block_falls_back_field_by_field(tmp_path):

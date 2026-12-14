@@ -4,6 +4,21 @@ All notable changes to Reference Viewer are recorded here. Versions follow
 [semantic versioning](https://semver.org/): the minor number moves when
 features land, the patch number when only fixes do.
 
+## [2.10.0]
+
+### Added
+
+- Customize the viewport's right-click menu and save the command order
+  and visibility with the workspace.
+- Select CUDA GPU path tracing for previews and final renders with the
+  optional GPU dependencies installed.
+- Enable DLSS Super Resolution for the rendered viewport on Windows with
+  an NVIDIA RTX GPU. The preview traces fewer pixels during camera movement
+  and refines the image when the camera stops.
+
+The standard desktop archives use CPU path tracing. See the
+[Windows GPU rendering and DLSS setup guide](docs/gpu-rendering.md).
+
 ## [2.9.1]
 
 ### Added

@@ -216,8 +216,8 @@ def trace_sample(geo, sh, prm, px, py, s, stack, stack_t):
     """
     pseed = pixel_seed(px, py, prm.seed)
     cam = sample4(pseed, s, DIM_CAMERA)
-    fx = filter_offset(prm.filter_table, cam[0])
-    fy = filter_offset(prm.filter_table, cam[1])
+    fx = filter_offset(prm.filter_table, cam[0]) + prm.jitter_x
+    fy = filter_offset(prm.filter_table, cam[1]) + prm.jitter_y
     o, d = camera_ray(prm, px + 0.5 + fx, py + 0.5 + fy, cam[2], cam[3])
     radiance = (0.0, 0.0, 0.0)
     through = (1.0, 1.0, 1.0)
@@ -622,6 +622,38 @@ def trace_sample(geo, sh, prm, px, py, s, stack, stack_t):
     return radiance, alpha, albedo_aov, normal_aov, depth_aov, rays
 
 
+@device
+def accumulate(geo, sh, prm, film, even, count, hits, albedo, normal, depth,
+               x, y, px, py, s0, s1, stack, stack_t):
+    rays = 0
+    for s in range(s0, s1):
+        rgb, a, alb, nrm, dep, r = trace_sample(geo, sh, prm, px, py, s, stack, stack_t)
+        rays += r
+        if not (math.isfinite(rgb[0]) and math.isfinite(rgb[1])
+                and math.isfinite(rgb[2])):
+            rgb = (0.0, 0.0, 0.0)
+        film[y, x, 0] += rgb[0]
+        film[y, x, 1] += rgb[1]
+        film[y, x, 2] += rgb[2]
+        film[y, x, 3] += a
+        if (s & 1) == 0:
+            even[y, x, 0] += rgb[0]
+            even[y, x, 1] += rgb[1]
+            even[y, x, 2] += rgb[2]
+        count[y, x] += 1
+        if dep > 0.0:
+            hits[y, x] += 1.0
+        if albedo.shape[0] > 0:
+            albedo[y, x, 0] += alb[0]
+            albedo[y, x, 1] += alb[1]
+            albedo[y, x, 2] += alb[2]
+            normal[y, x, 0] += nrm[0]
+            normal[y, x, 1] += nrm[1]
+            normal[y, x, 2] += nrm[2]
+            depth[y, x] += dep
+    return rays
+
+
 @kernel
 def render_tile(geo, sh, prm, film, even, count, hits, albedo, normal, depth, converged,
                 x0, y0, x1, y1, s0, s1, cancel, counters, slot):
@@ -643,32 +675,9 @@ def render_tile(geo, sh, prm, film, even, count, hits, albedo, normal, depth, co
         for x in range(x0, x1):
             if converged[y, x] != 0:
                 continue
-            for s in range(s0, s1):
-                rgb, a, alb, nrm, dep, r = trace_sample(geo, sh, prm, x, y, s, stack, stack_t)
-                rays += r
-                if not (math.isfinite(rgb[0]) and math.isfinite(rgb[1])
-                        and math.isfinite(rgb[2])):
-                    rgb = (0.0, 0.0, 0.0)
-                film[y, x, 0] += rgb[0]
-                film[y, x, 1] += rgb[1]
-                film[y, x, 2] += rgb[2]
-                film[y, x, 3] += a
-                if (s & 1) == 0:
-                    even[y, x, 0] += rgb[0]
-                    even[y, x, 1] += rgb[1]
-                    even[y, x, 2] += rgb[2]
-                count[y, x] += 1
-                if dep > 0.0:
-                    hits[y, x] += 1.0
-                if albedo.shape[0] > 0:
-                    albedo[y, x, 0] += alb[0]
-                    albedo[y, x, 1] += alb[1]
-                    albedo[y, x, 2] += alb[2]
-                    normal[y, x, 0] += nrm[0]
-                    normal[y, x, 1] += nrm[1]
-                    normal[y, x, 2] += nrm[2]
-                    depth[y, x] += dep
-                taken += 1
+            rays += accumulate(geo, sh, prm, film, even, count, hits, albedo, normal, depth,
+                               x, y, x, y, s0, s1, stack, stack_t)
+            taken += s1 - s0
     counters[slot, 0] += taken
     counters[slot, 1] += rays
     return taken

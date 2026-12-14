@@ -339,6 +339,13 @@ class HotkeyBinder(QObject):
 
     # -- keeping the shortcuts current ------------------------------------
 
+    def menu_actions(self) -> dict[str, QAction]:
+        """Only persistent actions. The Panels menu deletes its entries on every open."""
+        actions = {key: action for key, action in self._actions.items()
+                   if not key.startswith("panels.")}
+        actions.update({key: pair[0] for key, pair in self._captioned.items()})
+        return actions
+
     def rebind(self) -> None:
         """Put every command's keys where they are heard.  Cheap; run on any change."""
         hotkeys = self._hotkeys

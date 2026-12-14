@@ -30,7 +30,7 @@ from enum import Enum
 
 import numpy as np
 
-from ..core.path_trace import BucketOrder, PathTraceSettings, RenderMethod
+from ..core.path_trace import BucketOrder, PathTraceSettings, RenderDevice, RenderMethod
 from .film import Film
 from .integrator import adaptive_error, render_tile
 from .scene import CompiledScene
@@ -70,6 +70,7 @@ class RenderStats:
     rays: int = 0
     rays_per_second: float = 0.0
     threads: int = 1
+    device: str = "CPU"
     memory_bytes: int = 0
     #: The share of pixels still taking samples.
     open_share: float = 1.0
@@ -174,6 +175,12 @@ class RenderJob:
         self.bucket_order = perf.bucket_order
         self.seed = int(sampling.seed)
         self.threads = int(threads or perf.threads or default_threads())
+        self.use_gpu = perf.device is RenderDevice.GPU
+        self.device = "CPU"
+        self._gpu = None
+        if self.use_gpu:
+            self.device = "GPU (CUDA)"
+            self.threads = 1
         self.low_priority = bool(perf.low_priority)
         self.film = film if film is not None else Film(self.width, self.height, passes)
         self._cancel = np.zeros(1, np.int32)
@@ -210,6 +217,30 @@ class RenderJob:
 
     def cancel(self) -> None:
         self._cancel[0] = 1
+
+    def run_gpu_preview(self, renderer):
+        """Render a single moving frame on the preview thread, retaining its uploads."""
+        self._started = time.perf_counter()
+        try:
+            if renderer is None:
+                self._prepare_gpu()
+            else:
+                renderer.update(self.scene)
+                self._gpu = renderer
+                self.device = renderer.name
+            whole = (0, 0, self.width, self.height)
+            self._render(whole, 0, 1)
+            self._mark(whole)
+            self._state = JobState.DONE
+            return self._gpu
+        except Exception as error:
+            self._error = str(error)
+            self._state = JobState.FAILED
+            return None
+        finally:
+            self._gpu = None
+            self._finished_at = time.perf_counter()
+            self._done.set()
 
     def wait(self, timeout: float | None = None) -> bool:
         return self._done.wait(timeout)
@@ -254,6 +285,7 @@ class RenderJob:
                 left = max(self.time_limit - elapsed, 0.0)
                 remaining = left if remaining is None else min(remaining, left)
         return RenderStats(
+            device=self.device,
             state=self._state, elapsed=elapsed, remaining=remaining,
             pass_index=self._pass_index, samples_done=done_mean, samples_target=self.samples,
             tiles_done=self._tiles_done, tiles_total=self._tiles_total, rays=rays,
@@ -280,6 +312,11 @@ class RenderJob:
 
     def _render(self, rect, s0, s1) -> int:
         film = self.film
+        if self._gpu is not None:
+            taken, rays = self._gpu.render(film, rect, s0, s1)
+            self._counters[0, 0] += taken
+            self._counters[0, 1] += rays
+            return taken
         scene = self.scene
         x0, y0, x1, y1 = rect
         return render_tile(scene.geometry, scene.shading, scene.params, film.rgba, film.even,
@@ -292,9 +329,28 @@ class RenderJob:
         with self._lock:
             self._dirty.append(rect)
 
+    def _prepare_gpu(self):
+        try:
+            from .gpu import CudaRenderer
+
+            self._gpu = CudaRenderer(self.scene)
+            self.device = self._gpu.name
+        except Exception as error:
+            raise RuntimeError(
+                "CUDA rendering unavailable. Select CPU or install the GPU extra "
+                "and a compatible NVIDIA driver. " + str(error)
+            ) from error
+
     def _run(self) -> None:
         try:
             with ThreadPoolExecutor(self.threads, thread_name_prefix="render") as pool:
+                if self.use_gpu and not self.cancelled:
+                    # The single worker owns the CUDA context for the entire job.
+                    pool.submit(self._prepare_gpu).result()
+                    self._started = time.perf_counter()
+                if self.cancelled:
+                    self._state = JobState.CANCELLED
+                    return
                 if self.method is RenderMethod.BUCKET:
                     self._run_buckets(pool)
                 else:
@@ -307,6 +363,7 @@ class RenderJob:
             self._error = f"{error.__class__.__name__}: {error}"
             self._state = JobState.FAILED
         finally:
+            self._gpu = None
             self._finished_at = time.perf_counter()
             with self._lock:
                 self._active.clear()
@@ -320,6 +377,8 @@ class RenderJob:
 
     def _run_passes(self, pool) -> None:
         size = PASS_TILE if self.width * self.height > 256 * 256 else 32
+        if self.use_gpu:
+            size = 256
         tiles = tile_order(self.width, self.height, size, BucketOrder.ROWS)
         self._tiles_total = len(tiles)
         whole = (0, 0, self.width, self.height)

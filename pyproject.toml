@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "refview"
-version = "2.9.1"
+version = "2.10.0"
 description = "A 3D reference viewer for artists"
 readme = "README.md"
 requires-python = ">=3.11"  # tomllib, used to read this file back at runtime
@@ -29,6 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gpu = ["numba-cuda[cu12]>=0.30.4; platform_system != 'Darwin'"]
 dev = ["pytest>=7.4", "ruff>=0.4"]
 # Pillow lets PyInstaller convert the PNG icon into .ico/.icns at build time.
 release = ["pyinstaller>=6.10,<7", "pillow>=10.0"]
