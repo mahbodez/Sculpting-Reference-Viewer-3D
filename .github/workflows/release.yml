@@ -19,7 +19,7 @@ jobs:
           - os: windows-latest
             label: Windows
             archive: ReferenceViewer-windows.zip
-          - os: macos-14
+          - os: macos-15
             label: macOS Apple Silicon
             archive: ReferenceViewer-macos-arm64.zip
 
@@ -73,5 +73,7 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" release-assets/* --clobber
           else
-            gh release create "$tag" release-assets/* --generate-notes --verify-tag
+            guide="https://github.com/$GH_REPO/blob/$tag/docs/gpu-rendering.md"
+            gh release create "$tag" release-assets/* --generate-notes --verify-tag \
+              --notes "For optional CUDA path tracing and DLSS Super Resolution, follow the [Windows setup guide]($guide). The desktop archives use CPU path tracing."
           fi
