@@ -35,6 +35,7 @@ _out.txt
 !/resources/matcaps/wax_skin.png
 !/resources/matcaps/clay_grey.png
 !/resources/images/*
+!/docs/images/*.png
 
 # graphify cache
 graphify-out/cache/

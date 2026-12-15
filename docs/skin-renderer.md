@@ -7,6 +7,11 @@ editable colour examples, with no population data behind them.
 
 ## Surface
 
+Choose **Human Skin** in the **Shading** panel. Start with a preset, then
+adjust **Skin colour** and **Roughness** under the same light.
+
+<img src="images/skin.png" width="396" alt="Human Skin controls for colour, scattering, pore size, surface detail and refinement">
+
 You can try the material on a scan without unwrapping it first. The shader
 looks up surface detail by world position, so it needs no UVs. There's a
 trade-off when posing or sculpting. As a vertex moves through the field,
@@ -52,6 +57,14 @@ and slightly raised. Most are dark, with an occasional lighter one.
 `Acne` raises red bumps and strengthens the oily highlight on each dome.
 Some have a pale centre.
 
+Compare the same patch of the vase under the same light. **Pore size**
+stays at 0.008 × radius in both views. Look just beside the brightest
+highlight to see the freckles against the finer pore texture.
+
+| Freckles at 0 | Freckles at 0.80 |
+| --- | --- |
+| <img src="images/clear.png" width="290" alt="Close-up of the skin material showing pores with freckles turned off"> | <img src="images/freckles.png" width="290" alt="The same surface with scattered brown freckles"> |
+
 `Blemishes` works on a larger scale. The shader samples the relief
 volume's tone channel at two scales with no common period. That produces
 patches of redness and areas that look dry because they reflect less
@@ -77,6 +90,13 @@ spots start to flicker. Moles and papules add their own slopes to the
 surface, so they stay raised even at zero `Surface detail`.
 
 ### Assigning body regions
+
+Expand **Body Regions** and pick a **Region**. The sliders multiply the
+settings above. In this example, **Head and face** gets 1.5 times the
+base freckle setting. If **Freckles** is zero in **Human Skin**, raise it
+there first.
+
+<img src="images/regions.png" width="396" alt="Body Regions with Head and face selected and Freckles at 1.50 ×">
 
 For a bust or a single hand, choose **The whole model is one region**.
 For a full figure, `core/body_regions.py` uses the following cues.

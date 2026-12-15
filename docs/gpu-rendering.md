@@ -74,11 +74,24 @@ will still open the standalone version.
 
 1. Open a model. If you installed CUDA, choose **Render → Method →
    Render device → GPU (NVIDIA CUDA)**. The denoiser has its own device setting.
+
+   <img src="images/cuda.png" width="396" alt="Method with GPU (NVIDIA CUDA) selected as the render device">
+
 2. If you built the DLL, tick **Render → Rendered Viewport → DLSS Super Resolution**.
    You can leave **DLSS 5 Neural Rendering** off. That control relights the image.
+
+   <img src="images/dlss.png" width="396" alt="Rendered Viewport with DLSS Super Resolution enabled in orange and While moving at 0.25 × view">
+
 3. Press **Shift+F12** and give the first render a little time. Compiling
    the kernels can take tens of seconds. The caption shows the device
    tracing the rays and says **DLSS Super Resolution** when it's active.
+
+   <img src="images/gpu-preview.png" width="878" alt="Live preview reporting GPU (NVIDIA GeForce RTX 5070 Laptop GPU), 47 of 256 samples per pixel and DLSS Super Resolution">
+
+   Look along the bottom edge. In this example, **GPU** and the card name
+   appear on the left of the caption. **DLSS Super Resolution** appears at
+   the far right. The sample count changes as the preview clears.
+
 4. Orbit the model, then pause. You should see the detail sharpen as the
    preview settles. Press **F12** for a final render at your chosen output
    resolution. It uses the same tracing device and skips DLSS upscaling.

@@ -8,6 +8,11 @@ a skeleton to change the pose, or forms to study the main masses.
 
 ## Viewing
 
+Open **Shading → Mode** to switch between Matcap, Contour and the lit
+materials. Turn on **Show wireframe** here to see the mesh edges.
+
+<img src="images/mode.png" width="396" alt="Shading mode set to Matcap, with AutoSmooth, wireframe and Ghost controls">
+
 - Open an OBJ, STL (binary or ASCII), glTF or GLB file. The viewer centres
   the model at the origin. glTF uses metres, so the measurement panel
   starts in metres too. OBJ and STL leave the units up to you. If a glTF
@@ -93,11 +98,29 @@ a skeleton to change the pose, or forms to study the main masses.
 | `P` | Toggle perspective / orthographic |
 | `1` … `6` | Front, back, left, right, top, bottom |
 
+Right-click over the model to open this menu. A tick shows which tool is
+active. To put your most-used commands at the top, choose **Customize Menu…**.
+
+<img src="images/menu.png" width="246" alt="Viewport menu with Transform Tool checked and Customize Menu at the bottom">
+
+If a small drag swings the model too far, lower **Orbit Speed** under
+**Settings → Preferences → Navigation**. You can invert each axis separately.
+
+<img src="images/navigation.png" width="361" alt="Orbit and zoom speeds with separate horizontal and vertical inversion switches">
+
 ## Camera
+
+In **Camera → Standard Views**, choose a side, then click **Frame Object**
+if the model is partly out of view.
+
+<img src="images/views.png" width="396" alt="Six standard view buttons and Frame Object (F)">
 
 - Field of view from 5° to 120°, and a true orthographic projection. The
   orthographic extent is derived from the FOV and distance, so switching
   projection keeps the object the same size on screen.
+
+  <img src="images/projection.png" width="396" alt="Projection controls with a 40° field of view and 15° Shift snap">
+
 - The near and far clipping planes are fitted to the scene every frame, so
   nothing is ever cut off by accident. Tick **Set by hand** under Clipping in
   the Camera tab to take them over: pull the near plane in to go inside a
@@ -116,6 +139,8 @@ opens one as the whole scene; **File > Add Model** (`Ctrl+Shift+O`), or the
 the section, the pedestal, the planes and the shadows all read the scene as
 one. The Model tab lists the objects as a tree, as an outliner does:
 
+<img src="images/objects.png" width="355" alt="The original vase and its selected duplicate, each with a visibility box and solidity slider">
+
 - Double-click a name to rename it. Tick a box to show or hide an object; when
   every object is hidden the viewport says so. The bar on each row is the
   object's own **solidity** — the same ghost the Shading tab applies to the
@@ -129,6 +154,14 @@ one. The Model tab lists the objects as a tree, as an outliner does:
 - **Duplicate** makes a copy of the active object standing on top of it,
   ready to be moved aside — the mesh only: a rig and any children stay with
   the original.
+
+  Press `T` to move the copy. Drag the red handle to slide it along X,
+  or enter a value in **Position → X** for an exact offset.
+
+  <img src="images/gizmo.png" width="300" alt="Red, green and blue axis handles around the centre ring of the transform tool">
+
+  <img src="images/transform.png" width="355" alt="Transform panel with Move selected and X, Y and Z position fields">
+
 - **Move, turn and scale** an object by hand: press `T` and the active object
   grows a gizmo — three arms along the axes and a ring at the centre. Drag an
   arm to move along, turn about, or scale along that axis; drag the ring to
@@ -179,6 +212,11 @@ finish before the card appears.
 
 ## Grid
 
+For a three-quarter view, try switching on both wall grids along with
+the ground. The coloured axes show where the three planes meet.
+
+<img src="images/grid.png" width="310" alt="A vase viewed against the ground, front and side grids">
+
 A reference grid on the ground, on by default, and two more for the walls
 behind and beside the model, under **Shading > Grid**. The number of lines,
 their spacing (or a round number picked to suit the scene), a heavier line
@@ -191,6 +229,8 @@ ground grid sits under the scene's lowest point unless told to pass through
 the origin, so it never cuts the model in two.
 
 ## Orientation
+
+<img src="images/orientation.png" width="396" alt="Model orientation controls for the up axis, flipping and spinning an object">
 
 Formats disagree about which axis points up — CAD and Blender exports are
 usually Z-up, most sculpting tools are Y-up, and STL declares nothing — so a
@@ -209,6 +249,11 @@ Use an armature to plan where to bend the wire inside a clay figure.
 Each node marks a point on the wire and the bones connect those points.
 The clay tools can use this layout to place the main masses. To move
 the mesh itself, use [Pose](#pose).
+
+For a full figure, choose **Humanoid** under **Guided preset** and click
+**Start**. Turn off **Mirror paired landmarks** for an asymmetric pose.
+
+<img src="images/armature.png" width="396" alt="Humanoid guided preset with mirrored landmarks enabled">
 
 - Press `R` and click to place nodes along a limb, each joined to the last.
   Drag one to move it, `Shift`+drag to change how thick the form is there.
@@ -327,6 +372,9 @@ the mesh should move with each bone.
   hug the nearest bone, and a preference for bones that lie behind the skin
   over ones out in front of it, which is what tells the torso from the arm
   beside it. **Unskin** takes the weights off; either is one undo step.
+
+  <img src="images/pose.png" width="396" alt="Expanded Auto-skin group with Heat diffusion selected and Skin to Model at the bottom">
+
 - The session keeps the skeletons and the pose; a file's skin weights stay in
   the model file and are matched back to the joints by the names the file gave
   them, so renaming a joint costs nothing and deleting one hands its weights
@@ -340,6 +388,8 @@ The pelvis, ribcage and head presets ask you to mark landmarks on the
 surface. From those points the viewer builds a bucket for the pelvis,
 an egg with a cutout for the ribcage and a wedge for the head. For a
 different shape, choose **Freeform** and place your own landmarks.
+
+<img src="images/forms.png" width="396" alt="Build group with Pelvis selected and both symmetry options enabled">
 
 - Pick `Freeform` in the Forms tab, give it a name if you like, and press
   `Start`. Type a name for the next landmark, say whether it is on the
@@ -419,6 +469,19 @@ different shape, choose **Freeform** and place your own landmarks.
 
 ## Cross-section
 
+To look inside a hollow model, choose **X (side)** and leave **Offset**
+at zero for a centre cut. Orbit until you can see the inside wall. Drag
+the yellow **Cut** handle on the right to move the plane.
+
+<img src="images/section.png" width="396" alt="Cut the model enabled on the X axis at zero offset">
+
+In **Keep**, choose which side stays visible. With **Keep below** on the
+X axis, the cut reveals the inside of the vase on the negative X side.
+
+<img src="images/keep.png" width="396" alt="Keep group with Side set to Keep below">
+
+<img src="images/cut.png" width="320" alt="The yellow outline traces the inner and outer walls of a vase cut down the middle">
+
 - Cut the scene with a plane: X, Y, Z, or any direction — *Set Plane From View*
   squares the cut up with whatever you are looking at. `Ctrl+K` toggles it.
 - Keep the material below the plane, above it, or a slice of a thickness you
@@ -438,6 +501,14 @@ and like it stays put while the view turns.
 For a quick study of where a surface turns, start with **Simplify Normals**.
 Choose **Simplify Geometry** if you also want to see a simpler silhouette.
 Both leave the source mesh intact.
+
+<img src="images/planes.png" width="396" alt="Break the form into planes with Simplify Normals selected">
+
+With **Grid** selected under **Planes from**, drag **Detail** and watch
+the angle below the slider. Larger angles group more of the surface
+into each plane.
+
+<img src="images/simplify.png" width="396" alt="Simplify normals using Grid at detail 60, covering about 41 degrees per plane">
 
 **Simplify Normals** leaves the geometry alone. Every shading normal is
 snapped to the nearest of a small set of directions, so the surface reads as a
@@ -745,7 +816,20 @@ choose, with adjustable diameter, thickness and colour. It is ordinary
 geometry, so it catches the cast shadow — which is what makes contact and
 height readable.
 
+Try **High Quality** shading and look to the left of the foot in this
+example. Hold `Shift` and right-drag to move the shadow across the disc.
+
+<img src="images/pedestal.png" width="310" alt="Vase casting a shadow across the left side of a circular pedestal">
+
 ## Measuring
+
+Check **Measure → Units** before you measure. For this vase, one model
+unit equals one centimetre. Click opposite edges of the rim and name
+the measurement **Rim** in the panel.
+
+<img src="images/units.png" width="396" alt="Unit set to cm, scale to 1 and decimals to 2">
+
+<img src="images/rim.png" width="320" alt="Two yellow endpoints mark an 8 cm span across the rim">
 
 - Press `M`, then click two points on the surface. Dragging still orbits, so
   the left button serves both gestures.
@@ -760,7 +844,19 @@ height readable.
 - Set a unit label and a scale factor once per model — an OBJ carries no units,
   so the viewer does not guess.
 
+For a distance between two mesh vertices, turn on **Snap to nearest
+vertex** before placing the endpoints.
+
+<img src="images/placement.png" width="396" alt="Snap to nearest vertex switch in Placement">
+
 ## Annotating
+
+Choose a tool, then set the colour and width in **Brush**. The eraser
+has its own size, so you can clean up a broad stroke with a small tip.
+
+<img src="images/annotate.png" width="396" alt="Freehand selected beside Line, Circle and Eraser">
+
+<img src="images/brush.png" width="396" alt="Red brush with width 3 and a 16 pixel eraser">
 
 - Press `A`, then draw straight onto the surface: freehand, straight lines or
   circles, in any colour and width. Useful for blocking in muscle masses, bony
@@ -771,6 +867,11 @@ height readable.
   what is left, rather than deleting whole strokes.
 - A stroke that runs off the silhouette breaks there instead of bridging the
   gap, so paint never floats in front of the background.
+
+Orbit after drawing a line. Here the two yellow marks follow the flutes
+and disappear where the vase curves away.
+
+<img src="images/strokes.png" width="310" alt="Yellow strokes following the ridges around the vase">
 
 ## The interface
 
@@ -799,12 +900,32 @@ For menu commands and viewport keys such as `F`, `M` and `1`–`6`, open
 the current assignment and asks before changing it. Shortcuts stay on
 this machine when you share a session.
 
+<img src="images/hotkeys.png" width="356" alt="Hotkeys table with A for Annotate, E for the eraser and empty shortcut fields">
+
 ## Matcap controls
+
+Select **Matcap** under **Shading**, then click a sphere in the gallery.
+Try **clay_grey** and **steel** on the same model to compare highlights.
+
+<img src="images/matcaps.png" width="384" alt="Matcap gallery showing clay, jade, steel and other finishes">
+
+| clay_grey | steel |
+| --- | --- |
+| <img src="images/clay_grey.png" width="265" alt="Soft highlights across the ridges in grey clay"> | <img src="images/steel.png" width="265" alt="Narrow bright reflections along the same ridges in steel"> |
+
+Look at the shoulder just below the neck. The wide highlights in clay
+make the overall curve easier to see. The bright streaks in steel pick
+out individual ridges.
 
 The sphere below the gallery shows the current grading. Drag to rotate it.
 Hold `Shift` and drag horizontally for brightness or vertically for contrast.
 Hold `Ctrl` to adjust saturation and gamma. Double-click to reset the grading.
 For exact values, expand the controls below the sphere.
+
+Use **Tint** to change the colour. If the light seems to come from below,
+try **Flip vertically**.
+
+<img src="images/adjustments.png" width="374" alt="Tint swatch and Flip vertically in Adjustments">
 
 Right-click the sphere to save either the original image or your graded
 version. Matcaps you open, drop into the window or load with a session
@@ -818,6 +939,11 @@ colours, type size, navigation, startup options, release checks, screen
 wake setting, anti-aliasing, frame counter and matcap folder on this
 machine. Most changes take effect immediately. Multisampling needs a
 restart. You can also Alt-drag a preference into a custom panel.
+
+To check how smoothly the model turns, expand **Viewport**, enable
+**Show viewport FPS** and choose a corner for the counter.
+
+<img src="images/viewport.png" width="356" alt="Viewport preferences with multisampling, Show viewport FPS and FPS corner">
 
 ## Undo
 

@@ -27,6 +27,10 @@ measurement without losing the first.
 5. Press `Ctrl+S` to save a session beside the model. Open the model
    again and the viewer picks up where you left off.
 
+<img src="docs/images/workspace.png" width="900" alt="A fluted vase in the viewport beside the Model panel, with the other panel tabs along the bottom">
+
+*Use the tabs below the Model panel to switch to Shading, Measure or Render.*
+
 ## Features
 
 ### Study the surface
@@ -43,6 +47,10 @@ A pedestal catches the shadow beneath the model.
 Try **Contour** to follow a curve across the surface. For a single cut,
 press `Ctrl+K` and drag the rail on the right of the view. You can keep
 either side of the cut or isolate a thin slice.
+
+| Contour shading | Cross-section |
+| --- | --- |
+| <img src="docs/images/contour.png" width="285" alt="Contour lines follow the flutes and bunch up near the base"> | <img src="docs/images/cut.png" width="285" alt="A vertical cut exposes the vase walls and foot"> |
 
 [Shading and lighting](docs/viewer-tools.md#viewing) · [Matcap controls](docs/viewer-tools.md#matcap-controls) · [Cross-sections](docs/viewer-tools.md#cross-section)
 

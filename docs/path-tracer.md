@@ -6,6 +6,14 @@ at work in the viewport. Both use the unidirectional integrator in
 with CUDA installed, an NVIDIA GPU. The viewer loads the tracer on the
 first render. The tracer itself has no Qt or OpenGL dependencies.
 
+<img src="images/render.png" width="396" alt="Render Image, Rendered viewport and Show Render Window in the Render panel">
+
+Before pressing `F12`, check **Output**. For a 1920 × 1080 PNG, pick
+**Full HD 1080p** and leave **Scale** at 100%. Tick **Transparent
+background** if you plan to place the render over another image.
+
+<img src="images/output.png" width="396" alt="Full HD output with proportions locked, scale at 100% and PNG selected">
+
 ## Why our own
 
 We wanted a freckle to land in the same place in the final render as
@@ -92,6 +100,11 @@ For the HDRI, the tracer picks a direction from the GPU skin renderer's
 marginal and conditional distributions (`SamplingTables`) and reads the
 full-resolution map there.
 
+If you start from Matcap, adjust the rendered surface under **Lights and
+Clay**. Try increasing **Clay roughness** to broaden the highlights.
+
+<img src="images/lights.png" width="396" alt="Light softness above the clay colour, roughness and shine controls">
+
 At each non-specular vertex the tracer takes one direct sample per light.
 The power heuristic combines these with the BSDF sample. Only bounced
 rays reach the ambient sky.
@@ -158,6 +171,12 @@ viewport, so a render matches the refined view it was made from.
 
 ## Jobs
 
+For a still, open **Render → Sampling**. The **Final** preset shown here
+allows up to 512 samples per pixel. The noise threshold lets the tracer
+stop earlier in areas that have already cleared up.
+
+<img src="images/sampling.png" width="396" alt="Final sampling preset with 32 minimum samples and a noise threshold of 0.010">
+
 On CUDA, a single worker uploads the compiled scene and launches one GPU
 thread per pixel in each tile. Both devices call the same sample integrator
 and accumulate the same film passes. The host combines tile sums, evaluates
@@ -191,12 +210,20 @@ once per row. CUDA checks between launches.
 You can also choose Standard, Neutral (Khronos PBR Neutral), Filmic
 (an ACES fit) or Reinhard yourself.
 
+<img src="images/film.png" width="396" alt="Film and Colour with View transform set to Auto and exposure at zero">
+
 After sRGB encoding and gamma adjustment, the viewer fills uncovered
 pixels with its background gradient. Choose **Transparent background**
 to leave those pixels clear in PNG and EXR. EXR stores linear values
 from before the view transform.
 
 ## Denoisers
+
+The first two switches in **Denoise** work independently. To inspect the
+raw preview while keeping a clean final image, turn off **Denoise the
+rendered viewport** and leave **Denoise the render** on.
+
+<img src="images/denoise.png" width="396" alt="Both denoising switches enabled, with Auto selected and quality set to High">
 
 `trace/denoise.py` puts every denoiser behind one `DenoiseService`, which
 runs them all on one thread so each GPU context stays on the thread that
