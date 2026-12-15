@@ -335,8 +335,8 @@
     "semantic_hash": "d683157dae89b26c914a13ea4674f920"
   },
   ".github/workflows/release.yml": {
-    "mtime": 1797288708.7297413,
-    "ast_hash": "8d2a6f6350e8c4e5fd6b1b504b35d0b2",
+    "mtime": 1797296452.8081706,
+    "ast_hash": "90dfa03b274d3448600f9e044153fd90",
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
@@ -345,8 +345,8 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1797288512.9651208,
-    "ast_hash": "1bc18fd661a160226a98325007705706",
+    "mtime": 1797296561.4940002,
+    "ast_hash": "997cfe74bdd9bd4ad676b61b5b1123f9",
     "semantic_hash": ""
   },
   "environment.yml": {
@@ -805,8 +805,8 @@
     "semantic_hash": ""
   },
   "docs/skin-renderer.md": {
-    "mtime": 1790257245.555216,
-    "ast_hash": "918bad0432f7e457219dac40e47e3022",
+    "mtime": 1797292775.7832701,
+    "ast_hash": "0ab52b8044077781539cc78132a6e3f6",
     "semantic_hash": ""
   },
   "src/refview/core/grid.py": {
@@ -920,8 +920,8 @@
     "semantic_hash": ""
   },
   "src/refview/core/path_trace.py": {
-    "mtime": 1797284959.105466,
-    "ast_hash": "34c06e57f66d05c6595cbf41c22fe56d",
+    "mtime": 1797294015.4374497,
+    "ast_hash": "b1bffb0fa3784ad5658c89da8bc9d75c",
     "semantic_hash": ""
   },
   "src/refview/core/render_frame.py": {
@@ -990,8 +990,8 @@
     "semantic_hash": ""
   },
   "src/refview/trace/job.py": {
-    "mtime": 1797285039.5643606,
-    "ast_hash": "238357f6f94a0ad3c764460625d8424f",
+    "mtime": 1797296490.9060972,
+    "ast_hash": "96ca969eacbbaf551230027543f5dab3",
     "semantic_hash": ""
   },
   "src/refview/trace/lights.py": {
@@ -1055,8 +1055,8 @@
     "semantic_hash": ""
   },
   "src/refview/ui/panels/render_panel.py": {
-    "mtime": 1797288513.0705473,
-    "ast_hash": "efa4c64a70258ff5fbefeb04b0c2c6b5",
+    "mtime": 1797294015.438452,
+    "ast_hash": "8ea1122f8dc94e2d29deaa1ddc81dd6e",
     "semantic_hash": ""
   },
   "src/refview/ui/render_controller.py": {
@@ -1080,8 +1080,8 @@
     "semantic_hash": ""
   },
   "tests/test_path_trace_settings.py": {
-    "mtime": 1797285251.4397562,
-    "ast_hash": "96ec83bc213edf05f086551f0141c66b",
+    "mtime": 1797294015.438764,
+    "ast_hash": "d4dafe8e19b3667710403a93eb6823c2",
     "semantic_hash": ""
   },
   "tests/test_render_frame.py": {
@@ -1090,8 +1090,8 @@
     "semantic_hash": ""
   },
   "tests/test_render_panel.py": {
-    "mtime": 1797285316.6434188,
-    "ast_hash": "c87e5c561653db4af3f0e2fcee8f1881",
+    "mtime": 1797294015.438764,
+    "ast_hash": "5efed4fd9b3d45d8263da05a0028787f",
     "semantic_hash": ""
   },
   "tests/test_trace_bvh.py": {
@@ -1155,18 +1155,18 @@
     "semantic_hash": ""
   },
   "docs/path-tracer.md": {
-    "mtime": 1797285303.20944,
-    "ast_hash": "29ebdaf7a8215a72273babf7c7f6aff2",
+    "mtime": 1797296569.876498,
+    "ast_hash": "2139f39fbd171b1ddc813c3c9b1cf5f3",
     "semantic_hash": ""
   },
   "src/refview/trace/neural.py": {
-    "mtime": 1790801909.1913626,
-    "ast_hash": "050a40c19d9c183fc6cc482cf7b5434a",
+    "mtime": 1797294015.4374497,
+    "ast_hash": "c60ac0fc84d4fcd9f63b152935680fce",
     "semantic_hash": ""
   },
   "tests/test_trace_neural.py": {
-    "mtime": 1790801909.1946118,
-    "ast_hash": "bd617eb61d0e2a9f594c23bb6d84bfa0",
+    "mtime": 1797294015.438764,
+    "ast_hash": "fd0c9d550566f2d4969c8701c6e20a2d",
     "semantic_hash": ""
   },
   "src/refview/trace/gpu.py": {
@@ -1200,8 +1200,248 @@
     "semantic_hash": ""
   },
   "docs/gpu-rendering.md": {
-    "mtime": 1797288512.8084671,
-    "ast_hash": "b178e12a076067bb60d49a072b33387d",
+    "mtime": 1797296561.1720958,
+    "ast_hash": "a992d2478cd6d46bca4d0b438c0a8d31",
+    "semantic_hash": ""
+  },
+  "packaging/pyi_rth_numba_cuda.py": {
+    "mtime": 1797295980.3734362,
+    "ast_hash": "35fb8a6a676c4a5d0667ee156d201c54",
+    "semantic_hash": ""
+  },
+  "docs/viewer-tools.md": {
+    "mtime": 1797292775.5234883,
+    "ast_hash": "f94c22f1cee57cdbb11567df4cf76ad8",
+    "semantic_hash": ""
+  },
+  "docs/images/adjustments.png": {
+    "mtime": 1797292139.9227278,
+    "ast_hash": "7955fb6e49013e3e01bc991885cce8aa",
+    "semantic_hash": ""
+  },
+  "docs/images/annotate.png": {
+    "mtime": 1797292140.2600417,
+    "ast_hash": "8bd1b031d845858c23fd9f9733654a9b",
+    "semantic_hash": ""
+  },
+  "docs/images/armature.png": {
+    "mtime": 1797292140.0871568,
+    "ast_hash": "dea4f26601a97beef276fd46757a2634",
+    "semantic_hash": ""
+  },
+  "docs/images/brush.png": {
+    "mtime": 1797292140.2650378,
+    "ast_hash": "d4ca09f524270541ab140e9f93ac552b",
+    "semantic_hash": ""
+  },
+  "docs/images/clay_grey.png": {
+    "mtime": 1797292634.7172012,
+    "ast_hash": "a804e049843f30e8f825c7eeaf46e281",
+    "semantic_hash": ""
+  },
+  "docs/images/clear.png": {
+    "mtime": 1797292718.3331656,
+    "ast_hash": "829476f77074704dbfe6fe5c9b0d55f1",
+    "semantic_hash": ""
+  },
+  "docs/images/contour.png": {
+    "mtime": 1797292280.1534834,
+    "ast_hash": "0efe021da1197850b3fe235d869e8ed7",
+    "semantic_hash": ""
+  },
+  "docs/images/cuda.png": {
+    "mtime": 1797292139.6342437,
+    "ast_hash": "800a13a8d3a4473938ef2220d7c5616b",
+    "semantic_hash": ""
+  },
+  "docs/images/cut.png": {
+    "mtime": 1797292280.0887916,
+    "ast_hash": "7069976ff5be24c3d4f71d6836af627e",
+    "semantic_hash": ""
+  },
+  "docs/images/denoise.png": {
+    "mtime": 1797292681.8387938,
+    "ast_hash": "0a9b73e2ceb1e8a183c3dea4668a159e",
+    "semantic_hash": ""
+  },
+  "docs/images/dlss.png": {
+    "mtime": 1797292139.6424947,
+    "ast_hash": "446fba13bd08f1f9caeccbfa3163f432",
+    "semantic_hash": ""
+  },
+  "docs/images/film.png": {
+    "mtime": 1797292681.8272777,
+    "ast_hash": "e4431e4a4db4520dc2eee80a9e5a8d41",
+    "semantic_hash": ""
+  },
+  "docs/images/forms.png": {
+    "mtime": 1797292140.1298683,
+    "ast_hash": "0ce42aa848ce4045a81377da18bb6f1e",
+    "semantic_hash": ""
+  },
+  "docs/images/freckles.png": {
+    "mtime": 1797292718.456712,
+    "ast_hash": "266d56f9218d7e904028724b9777bcff",
+    "semantic_hash": ""
+  },
+  "docs/images/gizmo.png": {
+    "mtime": 1797292740.1319194,
+    "ast_hash": "5c92252730ac1993f786cfddf066debf",
+    "semantic_hash": ""
+  },
+  "docs/images/gpu-preview.png": {
+    "mtime": 1797292674.359094,
+    "ast_hash": "21158e6c62067c6f9922461ced7f31bb",
+    "semantic_hash": ""
+  },
+  "docs/images/grid.png": {
+    "mtime": 1797292634.6592467,
+    "ast_hash": "a40f41dff85a39a1cbfe387bc568c356",
+    "semantic_hash": ""
+  },
+  "docs/images/hotkeys.png": {
+    "mtime": 1797292718.7047276,
+    "ast_hash": "f05a693c00f7f45559bd1805deb6f9a9",
+    "semantic_hash": ""
+  },
+  "docs/images/keep.png": {
+    "mtime": 1797292681.977364,
+    "ast_hash": "60cdb83a8e6b708ad7161fe6fe472d36",
+    "semantic_hash": ""
+  },
+  "docs/images/lights.png": {
+    "mtime": 1797292681.8470774,
+    "ast_hash": "b728968685d1cc3e740c985fb43477dd",
+    "semantic_hash": ""
+  },
+  "docs/images/matcaps.png": {
+    "mtime": 1797292139.9457164,
+    "ast_hash": "3e474f03e841784d616be2303dd8aec0",
+    "semantic_hash": ""
+  },
+  "docs/images/menu.png": {
+    "mtime": 1797292740.1395316,
+    "ast_hash": "d866fe1b2271e15f12ae7aebe80afe21",
+    "semantic_hash": ""
+  },
+  "docs/images/mode.png": {
+    "mtime": 1797292139.9187214,
+    "ast_hash": "93d8c3bb6d555ae723045d422a4ef25d",
+    "semantic_hash": ""
+  },
+  "docs/images/navigation.png": {
+    "mtime": 1797292718.671767,
+    "ast_hash": "ef8384c21b17f95d9a8ef9f9d51c9700",
+    "semantic_hash": ""
+  },
+  "docs/images/objects.png": {
+    "mtime": 1797292718.0885267,
+    "ast_hash": "052771551444e18becb8547db9f74098",
+    "semantic_hash": ""
+  },
+  "docs/images/orientation.png": {
+    "mtime": 1797292140.0458782,
+    "ast_hash": "72025252445393e8fa783ef090f3f908",
+    "semantic_hash": ""
+  },
+  "docs/images/output.png": {
+    "mtime": 1797292681.8567045,
+    "ast_hash": "5c85cbad53ddc381c9aeb60f56ea3328",
+    "semantic_hash": ""
+  },
+  "docs/images/pedestal.png": {
+    "mtime": 1797292634.9153132,
+    "ast_hash": "998231756ff6bbf0546d2833aef9cf8a",
+    "semantic_hash": ""
+  },
+  "docs/images/placement.png": {
+    "mtime": 1797292681.9191122,
+    "ast_hash": "74aaebfdd1703152be88452610699fdf",
+    "semantic_hash": ""
+  },
+  "docs/images/planes.png": {
+    "mtime": 1797292140.3012393,
+    "ast_hash": "34116c1d0d863d938fc79056014f7b0c",
+    "semantic_hash": ""
+  },
+  "docs/images/pose.png": {
+    "mtime": 1797292140.1760654,
+    "ast_hash": "38fcc6c3973aeb62073a5a1c240f16a9",
+    "semantic_hash": ""
+  },
+  "docs/images/projection.png": {
+    "mtime": 1797292681.8853831,
+    "ast_hash": "6f07857b207e3981adb6f366d69d9ae4",
+    "semantic_hash": ""
+  },
+  "docs/images/regions.png": {
+    "mtime": 1797292139.8203778,
+    "ast_hash": "fcc164a25712a0d7d23df89f2ba90885",
+    "semantic_hash": ""
+  },
+  "docs/images/render.png": {
+    "mtime": 1797292139.6603022,
+    "ast_hash": "27daad25259b583414ab1290c6342673",
+    "semantic_hash": ""
+  },
+  "docs/images/rim.png": {
+    "mtime": 1797292279.9432766,
+    "ast_hash": "2df38f5f7ebe3c8235cd4b6f2046382b",
+    "semantic_hash": ""
+  },
+  "docs/images/sampling.png": {
+    "mtime": 1797292139.6527903,
+    "ast_hash": "d605a58c42f8b09d49174d61a642afd1",
+    "semantic_hash": ""
+  },
+  "docs/images/section.png": {
+    "mtime": 1797292140.2383926,
+    "ast_hash": "9ba1d3220839d4af8c4596c5fa98c398",
+    "semantic_hash": ""
+  },
+  "docs/images/simplify.png": {
+    "mtime": 1797292681.9558194,
+    "ast_hash": "79b56b5fe4fbe5f2abbdc3e2e420e1e5",
+    "semantic_hash": ""
+  },
+  "docs/images/skin.png": {
+    "mtime": 1797292139.800649,
+    "ast_hash": "db4c334d3790347006bd114d15ca5b8b",
+    "semantic_hash": ""
+  },
+  "docs/images/steel.png": {
+    "mtime": 1797292634.7891698,
+    "ast_hash": "9d956af390ee664042b0a7cffa4cfd99",
+    "semantic_hash": ""
+  },
+  "docs/images/strokes.png": {
+    "mtime": 1797292634.859973,
+    "ast_hash": "da4303f7d84bca768fed8ef57dda42d5",
+    "semantic_hash": ""
+  },
+  "docs/images/transform.png": {
+    "mtime": 1797292718.0922403,
+    "ast_hash": "422c8af957d80198c8e2dfe76ccaa0a8",
+    "semantic_hash": ""
+  },
+  "docs/images/units.png": {
+    "mtime": 1797292140.2093308,
+    "ast_hash": "6796d3f5d36109675c00f022845cb985",
+    "semantic_hash": ""
+  },
+  "docs/images/viewport.png": {
+    "mtime": 1797292718.712543,
+    "ast_hash": "6f72dad8a87282c57a01246d1b4b8946",
+    "semantic_hash": ""
+  },
+  "docs/images/views.png": {
+    "mtime": 1797292139.9783785,
+    "ast_hash": "8e49530eaa84826e98e86ee4bae17030",
+    "semantic_hash": ""
+  },
+  "docs/images/workspace.png": {
+    "mtime": 1797292280.0332727,
+    "ast_hash": "bf7dea6ecbd5d9f21187e30b27b18753",
     "semantic_hash": ""
   }
 }

@@ -4,6 +4,22 @@ All notable changes to Reference Viewer are recorded here. Versions follow
 [semantic versioning](https://semver.org/): the minor number moves when
 features land, the patch number when only fixes do.
 
+## [2.10.2]
+
+### Fixed
+
+- A slider double-clicked to type a number no longer stays a text box.
+  Return or Enter now closes the box with the typed number, where before
+  it opened a new box straight away. Clicking elsewhere also closes it,
+  even when nothing was typed or the click lands on something that takes
+  no focus. Escape closes it and keeps the old value.
+- Every row of a panel is now one width. Lists of choices, number boxes,
+  text fields, colour swatches, points and read-outs carry their caption
+  inside on the left, as the sliders do, and check boxes span the row.
+  Before, these controls started wherever their group's caption column
+  ended, which differed from group to group and never matched the
+  sliders and buttons.
+
 ## [2.10.1]
 
 ### Fixed

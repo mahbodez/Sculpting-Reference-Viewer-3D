@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .elements.caption import caption_inside
 from .elements.controls import ColorButton, PointEdit
 from .elements.frame import Frame, frame_form, framed
 from .elements.slider import ValueSlider
@@ -98,7 +99,7 @@ def symbol_button(name: str, meaning: str) -> QPushButton:
 
 
 def name_sliders(root: QWidget) -> None:
-    """Move each slider's caption off the row and into the slider itself.
+    """Move each row's caption off the row and into its control.
 
     A slider draws its own name down the left of its bar, so a panel that also
     puts that name in the column beside it says everything twice and pays a
@@ -106,32 +107,46 @@ def name_sliders(root: QWidget) -> None:
     the whole row: a wider bar is a finer one to drag, and a panel of them is
     half as wide as it was for the same controls.
 
+    The other controls are given the same shape, through
+    :func:`~refview.ui.elements.caption.caption_inside`: a list of choices, a
+    number box, a swatch, a point carry their caption at their left too, and
+    take the whole row.  Left with a caption column of their own, they would
+    start wherever their group's longest caption ended -- somewhere different
+    in every group, and never where the sliders start.  A row that never had a
+    caption (a check box, which says its own name) is made to span the row as
+    well, rather than sit in the column a caption would have had.
+
     Done here, once, rather than in the dozen panels that build the rows,
     because it is a rule about how a row looks and not about what any
     particular row is for -- and because a panel that forgot would be the one
     row in the application shaped differently from the rest.
 
-    A slider given a caption when it was built keeps it; a row whose caption
-    is empty is left alone, because there was nothing to move.
+    A slider given a caption when it was built keeps it.  A control that
+    cannot carry a caption (a plain ``QSlider``) keeps the one beside it.
     """
     for form in root.findChildren(QFormLayout):
         for row in reversed(range(form.rowCount())):
             item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
-            slider = item.widget() if item is not None else None
-            if not isinstance(slider, ValueSlider) or slider.caption():
+            control = item.widget() if item is not None else None
+            if control is None:
                 continue
             label = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
             holder = label.widget() if label is not None else None
-            if not isinstance(holder, QLabel) or not holder.text().strip():
+            if label is not None and not isinstance(holder, QLabel):
                 continue
-            slider.set_caption(holder.text().strip())
-            if not slider.toolTip():
-                slider.setToolTip(holder.text().strip())
+            text = holder.text().strip() if holder is not None else ""
+            # A slider built with a caption already says it; the one beside
+            # it just goes.  Anything else takes the caption inside, or keeps
+            # its row as it was if it cannot.
+            has_own = isinstance(control, ValueSlider) and bool(control.caption())
+            if text and not has_own and not caption_inside(control, text):
+                continue
             form.takeRow(row)
-            holder.setParent(None)
-            holder.deleteLater()
-            slider.setParent(None)
-            form.insertRow(row, slider)
+            if holder is not None:
+                holder.setParent(None)
+                holder.deleteLater()
+            control.setParent(None)
+            form.insertRow(row, control)
 
 
 def relax_widths(root: QWidget) -> None:

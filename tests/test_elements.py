@@ -267,3 +267,53 @@ def test_alt_is_left_alone_so_a_switch_can_still_be_copied(app):
     )
     app.processEvents()
     assert not switch.isChecked()
+
+
+# -- one width for every row -------------------------------------------
+
+
+def _row_widgets(panel):
+    from PySide6.QtWidgets import QFormLayout
+
+    for form in panel.findChildren(QFormLayout):
+        for row in range(form.rowCount()):
+            for role in (QFormLayout.ItemRole.SpanningRole, QFormLayout.ItemRole.FieldRole):
+                item = form.itemAt(row, role)
+                if item is not None and item.widget() is not None:
+                    yield form, row, item.widget()
+
+
+@pytest.mark.parametrize("module, name", [
+    ("refview.ui.panels.render_panel", "RenderPanel"),
+    ("refview.ui.panels.model_panel", "ModelPanel"),
+    ("refview.ui.panels.shading_panel", "ShadingPanel"),
+])
+def test_every_row_of_a_group_starts_and_ends_at_one_x(app, module, name):
+    """A list, a number box, a check box and a slider all span the same row.
+
+    The captions go inside the controls, so no row gives up a caption column
+    that the sliders around it do not.
+    """
+    import importlib
+
+    from PySide6.QtWidgets import QFormLayout, QSlider
+
+    cls = getattr(importlib.import_module(module), name)
+    panel = cls(ViewerState())
+    for frame in panel.findChildren(Frame):
+        frame.set_expanded(True)
+    panel.resize(320, 3000)
+    panel.show()
+    app.processEvents()
+    edges: dict = {}
+    for form, row, widget in _row_widgets(panel):
+        if not widget.isVisible() or isinstance(widget, QSlider):
+            continue
+        assert form.itemAt(row, QFormLayout.ItemRole.LabelRole) is None, widget
+        geometry = widget.geometry()
+        edges.setdefault(id(form), set()).add((geometry.left(), geometry.right()))
+    panel.close()
+    # Within a group, that is: a group nested in another is indented as a whole.
+    assert edges
+    for found in edges.values():
+        assert len(found) == 1, found

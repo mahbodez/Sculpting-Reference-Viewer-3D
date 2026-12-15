@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import palette
+from .caption import caption_inside, inside_caption
 from .clone import HOLDER_PROPERTY, carried, clone, in_flight, watch_tree
 from .clone import source_of as clone_source
 from .frame import Frame, frame_form
@@ -113,7 +114,7 @@ class CustomPanel(Reflow):
             form = frame_form(frame.body())
         copy.setProperty(HOLDER_PROPERTY, True)
         label: QLabel | None = None
-        if caption and not _speaks_for_itself(copy):
+        if caption and not _speaks_for_itself(copy) and not caption_inside(copy, caption):
             label = QLabel(caption)
             label.setToolTip(caption)
         at = form.rowCount() if row < 0 else min(row, form.rowCount())
@@ -151,7 +152,7 @@ class CustomPanel(Reflow):
             self._retune()
             self.changed.emit()
             return
-        caption = ""
+        caption = inside_caption(holder)
         label = getattr(holder, "_refview_row_label", None)
         if isinstance(label, QLabel):
             caption = label.text()
@@ -348,15 +349,16 @@ def _speaks_for_itself(widget: QWidget) -> bool:
     """Whether a control already says what it is, so needs no caption.
 
     Three do.  A group has its name on its bar.  A check box or a button has
-    its words written across it.  And a slider carries its caption inside the
-    bar it draws, which is the whole reason it draws one -- putting a caption
+    its words written across it.  And a control already carrying a caption
+    inside itself -- a slider built with one -- says it there, and a caption
     beside it as well would be the name twice on one row.
 
     Everything else -- a list of choices, a swatch, a point -- is a control
     with nothing on it, and arrives from a panel where what it was called was
-    written down the left of its row.  That is the caption it brings with it.
+    written at the left of its row.  That is the caption it brings with it,
+    and :func:`~refview.ui.elements.caption.caption_inside` writes it in.
     """
-    if isinstance(widget, Frame) or hasattr(widget, "caption"):
+    if isinstance(widget, Frame) or inside_caption(widget):
         return True
     text = getattr(widget, "text", None)
     return callable(text) and bool(str(text() or "").strip())

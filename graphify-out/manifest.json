@@ -1,7 +1,7 @@
 {
   "pyproject.toml": {
-    "mtime": 1797288361.4958966,
-    "ast_hash": "0b4bf3e0ca7802472c5c5ae4f531731c",
+    "mtime": 1797299692.6761992,
+    "ast_hash": "724cee699245eab4e4c9aaf67f3eea6f",
     "semantic_hash": ""
   },
   "run.py": {
@@ -10,8 +10,8 @@
     "semantic_hash": "76203909f7f8b849ccf755e14b52341c"
   },
   "src/refview/__init__.py": {
-    "mtime": 1797288361.710672,
-    "ast_hash": "27abe0c45316df16dd1a224dbe911f26",
+    "mtime": 1797299692.6761992,
+    "ast_hash": "8422d4a2abcdef507260ace347553e64",
     "semantic_hash": ""
   },
   "src/refview/__main__.py": {
@@ -270,8 +270,8 @@
     "semantic_hash": ""
   },
   "src/refview/ui/widgets.py": {
-    "mtime": 1789345226.05898,
-    "ast_hash": "cc4c0eec43918ec55e66b0a7c44f8cdd",
+    "mtime": 1797299692.6787808,
+    "ast_hash": "ff37ba471afa5baa2546a9dc56db8df0",
     "semantic_hash": ""
   },
   "tests/test_annotation.py": {
@@ -340,8 +340,8 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797288513.174759,
-    "ast_hash": "33c124ddd92db4622f95ffe1503ebb98",
+    "mtime": 1797299692.6761992,
+    "ast_hash": "3ef265969c69d9d3e3f742e0d3f3dc48",
     "semantic_hash": ""
   },
   "README.md": {
@@ -600,13 +600,13 @@
     "semantic_hash": ""
   },
   "src/refview/ui/elements/controls.py": {
-    "mtime": 1789341325.25056,
-    "ast_hash": "5fc23e2407ea5abd8d8165dfd2b2b1af",
+    "mtime": 1797299692.6761992,
+    "ast_hash": "b8c9af4b369b32eeb665197ac7fa17b4",
     "semantic_hash": ""
   },
   "src/refview/ui/elements/custom.py": {
-    "mtime": 1789340656.3822289,
-    "ast_hash": "e514d3a81541e87c3f3bf9264f2e0cdd",
+    "mtime": 1797299692.6761992,
+    "ast_hash": "a25805e6684e0d72bbcbb839be081f21",
     "semantic_hash": ""
   },
   "src/refview/ui/elements/dock.py": {
@@ -635,8 +635,8 @@
     "semantic_hash": ""
   },
   "src/refview/ui/elements/slider.py": {
-    "mtime": 1789343274.132581,
-    "ast_hash": "bacb58fd00bd8adeecca1b23fdd96030",
+    "mtime": 1797299692.6787808,
+    "ast_hash": "32032256034d0bb1e2269423c2e9e97d",
     "semantic_hash": ""
   },
   "src/refview/ui/workspace.py": {
@@ -645,13 +645,13 @@
     "semantic_hash": ""
   },
   "tests/test_custom_panels.py": {
-    "mtime": 1789340683.5479522,
-    "ast_hash": "671f2d44331a67fc995bde6743b612ec",
+    "mtime": 1797299692.6787808,
+    "ast_hash": "05827ed3e0a99566f4b7a556228b25df",
     "semantic_hash": ""
   },
   "tests/test_elements.py": {
-    "mtime": 1789389077.1650672,
-    "ast_hash": "aafa6f6f06eccf68865997294eafe16b",
+    "mtime": 1797299692.6797884,
+    "ast_hash": "1c732aa4a0336b20434d56a253b263c9",
     "semantic_hash": ""
   },
   "tests/test_reflow.py": {
@@ -1442,6 +1442,16 @@
   "docs/images/workspace.png": {
     "mtime": 1797292280.0332727,
     "ast_hash": "bf7dea6ecbd5d9f21187e30b27b18753",
+    "semantic_hash": ""
+  },
+  "src/refview/ui/elements/caption.py": {
+    "mtime": 1797299699.151366,
+    "ast_hash": "826ee70d5922c87379ab90182232ad0b",
+    "semantic_hash": ""
+  },
+  "tests/test_slider.py": {
+    "mtime": 1797299044.799741,
+    "ast_hash": "f91e8b75a9d24e1671cd3d992d583223",
     "semantic_hash": ""
   }
 }

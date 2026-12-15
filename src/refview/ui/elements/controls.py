@@ -37,6 +37,7 @@ class ColorButton(QWidget):
         super().__init__(parent)
         self._color = tuple(float(channel) for channel in color)
         self._hover = False
+        self._caption = ""
         self.setFixedHeight(ROW_HEIGHT)
         self.setMinimumWidth(28)
         # A swatch is read, not filled in: at the width of a whole row a
@@ -50,6 +51,22 @@ class ColorButton(QWidget):
 
     def color(self) -> tuple[float, float, float]:
         return self._color
+
+    def caption(self) -> str:
+        return self._caption
+
+    def set_caption(self, caption: str) -> None:
+        """Write a name down the left, as a slider does, and take the whole row.
+
+        The swatch itself stays at the right and no wider than
+        :data:`SWATCH_WIDTH`, for the reason given in ``__init__``; what
+        widens is the well it sits in, which is what lines it up with the
+        sliders above and below it.
+        """
+        self._caption = caption.strip()
+        self.setMaximumWidth(16777215 if self._caption else SWATCH_WIDTH)
+        self.updateGeometry()
+        self.update()
 
     def set_color(self, color: tuple[float, float, float]) -> None:
         self._color = tuple(float(channel) for channel in color)
@@ -90,6 +107,20 @@ class ColorButton(QWidget):
         rect = self.rect()
         painter.fillRect(rect, palette.WELL)
         swatch = rect.adjusted(2, 2, -2, -2)
+        if self._caption:
+            wide = min(SWATCH_WIDTH, max(rect.width() // 2, 28))
+            swatch.setLeft(swatch.right() - wide + 1)
+            room = swatch.left() - 6 - 8
+            if room > 12:
+                painter.setFont(self.font())
+                painter.setPen(palette.INK_SOFT if self.isEnabled() else palette.INK_DIM)
+                painter.drawText(
+                    QRect(6, 0, room, rect.height()),
+                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                    painter.fontMetrics().elidedText(
+                        self._caption, Qt.TextElideMode.ElideRight, room
+                    ),
+                )
         colour = self._qcolor()
         if not self.isEnabled():
             grey = (colour.red() + colour.green() + colour.blue()) // 3

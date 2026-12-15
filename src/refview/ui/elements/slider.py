@@ -21,9 +21,9 @@ just asked for.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QLineEdit, QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QSizePolicy, QWidget
 
 from . import palette
 
@@ -46,6 +46,9 @@ _TRACK_DROP = 3
 #: The upright marking the end of the track.
 _GRIP_WIDTH = 3
 _GRIP_RISE = 3
+
+#: The keys that close the text box typed into a slider.
+_CLOSING_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape)
 
 
 class ValueSlider(QWidget):
@@ -255,35 +258,86 @@ class ValueSlider(QWidget):
     # -- typing a number in ----------------------------------------------
 
     def begin_editing(self) -> None:
-        """Put a text box over the bar so an exact number can be typed."""
+        """Put a text box over the bar so an exact number can be typed.
+
+        The box closes on Return or Enter (taking the number), on Escape
+        (leaving the value alone), when focus leaves it, and when the mouse
+        is pressed anywhere outside it.  The last two are watched for here
+        rather than left to ``editingFinished``: since Qt 6 that signal fires
+        on focus-out only when the text was changed, and a click on something
+        that takes no focus takes none from the box, so either way a box
+        nobody typed in would be left over the bar for good.
+        """
         if self._editor is not None:
             return
         editor = QLineEdit(f"{self._value:.{self._decimals}f}", self)
         editor.setGeometry(self.rect())
         editor.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         editor.selectAll()
-        editor.editingFinished.connect(self._finish_editing)
+        self._editor = editor
+        # The whole application, for presses outside the box; the box's own
+        # keys and focus come through the same filter.
+        QApplication.instance().installEventFilter(self)
         editor.show()
         editor.setFocus(Qt.FocusReason.OtherFocusReason)
-        self._editor = editor
 
-    def _finish_editing(self) -> None:
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt contract
+        editor = self._editor
+        if editor is None:
+            return False
+        kind = event.type()
+        if watched is editor:
+            if kind in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride):
+                key = event.key()
+                if key in _CLOSING_KEYS:
+                    # Taken here, not left to the box: the box ignores Return
+                    # once it has handled it, which would let the key on up to
+                    # the slider and open a fresh box over the one just closed.
+                    # ShortcutOverride is claimed so that a window shortcut on
+                    # Escape does not take the key before the box sees it.
+                    event.accept()
+                    if kind == QEvent.Type.KeyPress:
+                        self._finish_editing(keep=key != Qt.Key.Key_Escape)
+                    return True
+            elif kind == QEvent.Type.FocusOut:
+                self._finish_editing(keep=True)
+            return False
+        if kind == QEvent.Type.MouseButtonPress:
+            inside = editor.rect().contains(
+                editor.mapFromGlobal(event.globalPosition().toPoint())
+            )
+            if not inside:
+                # The press still goes where it was aimed; the box just stops
+                # being in the way first.
+                self._finish_editing(keep=True)
+        return False
+
+    def is_editing(self) -> bool:
+        """Whether the text box is up over the bar."""
+        return self._editor is not None
+
+    def _finish_editing(self, keep: bool = True) -> None:
+        """Take the text box away, and the number typed in it if ``keep``."""
         editor, self._editor = self._editor, None
         if editor is None:
             return
+        QApplication.instance().removeEventFilter(self)
+        had_focus = editor.hasFocus()
         text = editor.text().strip().removesuffix(self._suffix.strip())
+        editor.hide()
         editor.deleteLater()
+        if had_focus:
+            # Closed from the keyboard: the keys go back to the bar, so the
+            # arrows nudge the number just typed.
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.update()
+        if not keep:
+            return
         try:
             typed = float(text)
         except ValueError:
-            self.update()
             return
         self._write(typed, commit=True)
-
-    def focusOutEvent(self, event) -> None:  # noqa: N802 - Qt contract
-        if self._editor is not None and not self._editor.hasFocus():
-            self._finish_editing()
-        super().focusOutEvent(event)
 
     # -- painting --------------------------------------------------------
 

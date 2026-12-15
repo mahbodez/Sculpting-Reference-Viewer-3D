@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QFormLayout, QLabel  # noqa: E402
 
 from refview.ui.elements import clone as cloning  # noqa: E402
 from refview.ui.elements import naming  # noqa: E402
+from refview.ui.elements.caption import inside_caption  # noqa: E402
 from refview.ui.elements.custom import CustomPanel  # noqa: E402
 from refview.ui.elements.frame import Frame  # noqa: E402
 from refview.ui.elements.slider import ValueSlider  # noqa: E402
@@ -82,12 +83,29 @@ def test_a_control_that_says_its_own_name_gets_no_caption(custom, section):
 
 
 def test_a_control_with_nothing_written_on_it_gets_a_caption(custom, section):
-    """A swatch is a coloured square; without its caption it is anonymous."""
-    custom.take(section._contour_color)
+    """A swatch is a coloured square; without its caption it is anonymous.
+
+    The caption goes inside it, as a slider's does, so the row is one width.
+    """
+    copy = custom.take(section._contour_color)
     form = custom.frames()[0].form()
-    label = form.itemAt(0, QFormLayout.ItemRole.LabelRole).widget()
-    assert isinstance(label, QLabel)
-    assert label.text() == "Outline"
+    assert form.itemAt(0, QFormLayout.ItemRole.LabelRole) is None
+    assert copy.caption() == "Outline"
+
+
+def test_a_copied_list_of_choices_carries_its_caption_inside(custom, section):
+    copy = custom.take(section._mode)
+    form = custom.frames()[0].form()
+    assert form.itemAt(0, QFormLayout.ItemRole.LabelRole) is None
+    assert inside_caption(copy) == "Side"
+
+
+def test_a_moved_copy_keeps_its_caption(custom, section):
+    copy = custom.take(section._mode)
+    second = custom.add_frame("Elsewhere")
+    custom.move_holder(copy, second, 0)
+    assert inside_caption(copy) == "Side"
+    assert second.form().itemAt(0, QFormLayout.ItemRole.LabelRole) is None
 
 
 def test_a_copy_in_a_hand_built_panel_still_drives_the_original(custom, section):

@@ -8,7 +8,7 @@ from pathlib import Path
 APP_NAME = "Reference Viewer 3D"
 
 #: Used when ``pyproject.toml`` is not shipped next to us; keep in step with it.
-_FALLBACK_VERSION = "2.10.1"
+_FALLBACK_VERSION = "2.10.2"
 
 
 def _read_version() -> str:
