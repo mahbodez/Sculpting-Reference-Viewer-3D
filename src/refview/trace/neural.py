@@ -42,6 +42,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import re
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -52,7 +53,7 @@ import numpy as np
 from ..core.path_trace import NeuralMask, NeuralSettings
 
 #: The interface version of the engine's frame calls this module speaks.
-BRIDGE_ABI_VERSION = 6
+BRIDGE_ABI_VERSION = 11
 BRIDGE_NAME = "neuroframe_engine_neural_rendering.dll"
 SHIM_NAME = "neuroframe_caller.dll"
 RUNTIME_NAME = "nvngx_dlssnr.dll"
@@ -109,6 +110,16 @@ def engine_dir() -> Path | None:
     return None
 
 
+def data_dir() -> Path:
+    """A folder of the user's the engine may keep its caches and logs in."""
+    from ..paths import cache_dir
+
+    folder = (cache_dir() / "neural").resolve()
+    with contextlib.suppress(OSError):
+        folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def missing_reason() -> str:
     """Why no engine was found, in words that say what to do."""
     if _engine_override is not None:
@@ -136,11 +147,16 @@ class NeuralPoisonedError(NeuralError):
 
 
 class RenderParameters(ctypes.Structure):
-    """The engine's controls for one frame, as its ABI version 6 lays them out.
+    """The engine's controls for one frame, as its ABI version 11 lays them out.
 
-    Each version only appended to the one before, so the order is the
-    engine's history: version 3's controls and mask, version 4's face and
-    grain, version 5's passes, version 6's temporal controls.
+    Version 11 (Neuroframe model 1.4.0) is not an extension of version 6:
+    colour strength, tone preservation, face protection, grain and the
+    temporal controls are gone, and the native intensity, mask revision and
+    motion controls are new.  The header is not published; the offsets are
+    those the engine's own parameter check reads (88 bytes, pinned by the
+    tests), and the names are Visual Enhancer's.  The engine refuses tone,
+    structure, skin and native intensity outside [0, 1], intensity outside
+    [0, 2], and a pass count outside 1 to 4.
     """
 
     _fields_ = [
@@ -153,18 +169,19 @@ class RenderParameters(ctypes.Structure):
         ("skin", ctypes.c_float),
         ("automask", ctypes.c_int32),
         ("reset", ctypes.c_int32),
-        ("color_strength", ctypes.c_float),
-        ("tone_preservation", ctypes.c_float),
+        ("nr_passes", ctypes.c_int32),
+        ("native_intensity", ctypes.c_float),
         ("mask_memory_type", ctypes.c_uint32),
         ("mask_width", ctypes.c_uint32),
         ("mask_height", ctypes.c_uint32),
         ("mask_stride", ctypes.c_uint32),
+        #: A switch (nought or one) the engine checks but a still never sets.
+        ("reserved", ctypes.c_uint32),
         ("mask_plane", ctypes.c_uint64),
-        ("face_skin_protection", ctypes.c_float),
-        ("grain_preservation", ctypes.c_float),
-        ("nr_passes", ctypes.c_int32),
-        ("shimmer_suppression", ctypes.c_float),
-        ("prefer_nvof", ctypes.c_int32),
+        ("mask_revision", ctypes.c_uint64),
+        #: Nought for a still; video uses the GPU's optical flow.
+        ("motion_mode", ctypes.c_uint32),
+        ("optical_flow_quality", ctypes.c_uint32),
     ]
 
 
@@ -172,26 +189,31 @@ def render_parameters(settings: NeuralSettings) -> RenderParameters:
     """The engine's controls for a still picture with ``settings``.
 
     A still has no frame before it, so every evaluation starts the engine's
-    history afresh (``reset``) and the temporal controls are off.
+    history afresh (``reset``) and motion is off.  The model's own strength
+    (``native_intensity``) is the intensity up to one, as Visual Enhancer
+    sets it; beyond one the engine pushes the result further on its own.
+    Values are clamped to what the engine accepts, since one outside its
+    range fails the whole call.
     """
+
+    def unit(value: float) -> float:
+        return min(1.0, max(0.0, float(value)))
+
     value = RenderParameters()
     value.struct_size = ctypes.sizeof(RenderParameters)
     value.abi_version = BRIDGE_ABI_VERSION
     value.style = settings.style.code
-    value.intensity = float(settings.intensity)
-    value.tone = float(settings.local_tone)
-    value.structure = float(settings.local_structure)
-    value.skin = float(settings.skin_structure)
+    value.intensity = min(2.0, max(0.0, float(settings.intensity)))
+    value.tone = unit(settings.local_tone)
+    value.structure = unit(settings.local_structure)
+    value.skin = unit(settings.skin_structure)
     value.automask = int(bool(settings.auto_mask))
     value.reset = 1
-    value.color_strength = float(settings.color_strength)
-    value.tone_preservation = float(settings.tone_preservation)
+    value.nr_passes = min(4, max(1, int(settings.passes)))
+    value.native_intensity = min(1.0, value.intensity)
     value.mask_memory_type = _MEMORY_NONE
-    value.face_skin_protection = float(settings.face_skin_protection)
-    value.grain_preservation = 0.0
-    value.nr_passes = int(settings.passes)
-    value.shimmer_suppression = 0.0
-    value.prefer_nvof = 0
+    value.motion_mode = 0
+    value.optical_flow_quality = 0
     return value
 
 
@@ -293,11 +315,12 @@ _SIGNATURES = {
     "dlss5nr_version": ([], ctypes.c_char_p),
     "dlss5nr_gpu_name": ([], ctypes.c_char_p),
     "dlss5nr_frame_abi_version": ([], ctypes.c_uint32),
-    "dlss5nr_init": ([ctypes.c_int, ctypes.c_wchar_p, ctypes.c_char_p, ctypes.c_int],
-                     ctypes.c_int),
-    "dlss5nr_process_v6": ([_c_float_p, _c_float_p, ctypes.c_int, ctypes.c_int,
-                            ctypes.POINTER(RenderParameters), ctypes.c_char_p, ctypes.c_int],
-                           ctypes.c_int),
+    # ordinal, runtime folder (NVIDIA's DLL), data folder (the engine's caches).
+    "dlss5nr_init_v2": ([ctypes.c_int, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_char_p,
+                         ctypes.c_int], ctypes.c_int),
+    "dlss5nr_process_v11": ([_c_float_p, _c_float_p, ctypes.c_int, ctypes.c_int,
+                             ctypes.POINTER(RenderParameters), ctypes.c_char_p, ctypes.c_int],
+                            ctypes.c_int),
 }
 
 
@@ -324,6 +347,13 @@ class NeuralBridge:
         self._feature_shape: tuple | None = None
 
     @property
+    def label(self) -> str:
+        """"Neuroframe Engine (model 1.4.0)", from what the engine calls itself."""
+        match = re.fullmatch(r"neuroframe-nr-model-([\w.]+?)(?:-abi\d+)?", self.version)
+        return f"Neuroframe Engine (model {match.group(1)})" if match \
+            else f"Neuroframe Engine {self.version}"
+
+    @property
     def poisoned(self) -> str:
         return self._poisoned
 
@@ -343,6 +373,21 @@ class NeuralBridge:
             except OSError as error:
                 raise NeuralError(f"the engine could not be loaded: {error}") from error
         library = self._library
+        for name in ("dlss5nr_version", "dlss5nr_frame_abi_version"):
+            function = getattr(library, name, None)
+            if function is None:
+                raise NeuralError(f"the engine has no {name}; it is not a Neuroframe Engine")
+            function.argtypes, function.restype = _SIGNATURES[name]
+        self.version = _text(library.dlss5nr_version()) or "unknown"
+        abi = int(library.dlss5nr_frame_abi_version())
+        if abi != BRIDGE_ABI_VERSION:
+            raise NeuralError(f"Neuroframe Engine {self.version} speaks ABI {abi}; this "
+                              f"version of refview needs ABI {BRIDGE_ABI_VERSION}")
+        self._bind(library)
+
+    @staticmethod
+    def _bind(library) -> None:
+        """Give the engine's calls their C types, refusing an engine that lacks one."""
         for name, (argtypes, restype) in _SIGNATURES.items():
             function = getattr(library, name, None)
             if function is None:
@@ -353,11 +398,6 @@ class NeuralBridge:
         if release is not None:
             release.argtypes = []
             release.restype = ctypes.c_int
-        self.version = _text(library.dlss5nr_version()) or "unknown"
-        abi = int(library.dlss5nr_frame_abi_version())
-        if abi != BRIDGE_ABI_VERSION:
-            raise NeuralError(f"Neuroframe Engine {self.version} speaks ABI {abi}; this "
-                              f"version of refview needs ABI {BRIDGE_ABI_VERSION}")
 
     def _guard(self) -> None:
         if self._poisoned:
@@ -397,8 +437,9 @@ class NeuralBridge:
         if self._native:
             share_cuda_context(ordinal)
         error = ctypes.create_string_buffer(4096)
-        ok = self._call("start-up", lambda: self._library.dlss5nr_init(
-            int(ordinal), str(self.directory), error, len(error)), (error,))
+        data = data_dir()
+        ok = self._call("start-up", lambda: self._library.dlss5nr_init_v2(
+            int(ordinal), str(self.directory), str(data), error, len(error)), (error,))
         if not ok:
             raise NeuralError(f"the engine could not start: "
                               f"{_text(error.value) or 'no reason given'}")
@@ -420,7 +461,7 @@ class NeuralBridge:
         error = ctypes.create_string_buffer(4096)
         ok = self._call(
             "Neural Rendering",
-            lambda: self._library.dlss5nr_process_v6(
+            lambda: self._library.dlss5nr_process_v11(
                 source.ctypes.data_as(_c_float_p), out.ctypes.data_as(_c_float_p), w, h,
                 ctypes.byref(params), error, len(error)),
             (source, out, params, error),
@@ -450,7 +491,7 @@ class NeuralInfo:
     """Whether Neural Rendering can run here, and on what."""
 
     available: bool
-    #: "Neuroframe Engine 11.0", once the engine is loaded.
+    #: "Neuroframe Engine (model 1.4.0)", once the engine is loaded.
     engine: str = ""
     #: The GPU it runs on, once it has run.
     device: str = ""
@@ -506,7 +547,7 @@ class NeuralService:
                     False, reason="restart refview to use the engine in the new folder"))
             if self._bridge.poisoned:
                 return self._set_info(NeuralInfo(False, reason=self._bridge.poisoned))
-            return self._set_info(NeuralInfo(True, f"Neuroframe Engine {self._bridge.version}",
+            return self._set_info(NeuralInfo(True, self._bridge.label,
                                              self._bridge.gpu_name))
         if directory is None:
             return self._set_info(NeuralInfo(False, reason=missing_reason()))
@@ -516,7 +557,7 @@ class NeuralService:
         except Exception as error:  # noqa: BLE001 -- shown in the panel
             return self._set_info(NeuralInfo(False, reason=str(error)))
         self._bridge = bridge
-        return self._set_info(NeuralInfo(True, f"Neuroframe Engine {bridge.version}"))
+        return self._set_info(NeuralInfo(True, bridge.label))
 
     def submit(self, display: np.ndarray, settings: NeuralSettings,
                coverage: np.ndarray | None = None) -> Future:
@@ -542,7 +583,7 @@ class NeuralService:
         out = np.empty(display.shape, np.float32)
         out[..., :3] = composite(rgb, given, enhanced, weight)
         out[..., 3] = display[..., 3] if display.shape[-1] > 3 else 1.0
-        info = self._set_info(NeuralInfo(True, f"Neuroframe Engine {bridge.version}",
+        info = self._set_info(NeuralInfo(True, bridge.label,
                                          bridge.gpu_name))
         return out, info
 

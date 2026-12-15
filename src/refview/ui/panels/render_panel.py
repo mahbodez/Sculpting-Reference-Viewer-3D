@@ -446,17 +446,7 @@ class RenderPanel(Panel):
             "neural.local_structure", 2, 0.05, "", "Fine surface detail"))
         form.addRow("Skin structure", self._slider(
             "neural.skin_structure", 2, 0.05, "",
-            "Detail the model adds to skin: pores and fine lines.  -1 leaves it to the model."))
-        form.addRow("Colour strength", self._slider(
-            "neural.color_strength", 2, 0.05, "",
-            "How much of the model's colour is kept; nought keeps the render's own\n"
-            "colour and takes only the light"))
-        form.addRow("Keep tone", self._slider(
-            "neural.tone_preservation", 2, 0.05, "",
-            "How much of the render's own brightness is kept"))
-        form.addRow("Protect skin", self._slider(
-            "neural.face_skin_protection", 2, 0.05, "",
-            "How far faces and skin are kept from change"))
+            "Detail the model adds to skin: pores and fine lines"))
         form.addRow("", self._neural_auto_mask)
         form.addRow("Mask", self._neural_mask)
         form.addRow("Mask feather", self._neural_feather)

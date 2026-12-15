@@ -140,23 +140,26 @@ def test_neural_rendering_settings_are_kept_in_range_and_in_a_session(tmp_path):
     settings = PathTraceSettings()
     assert not settings.neural.final and not settings.neural.preview
     settings.neural.passes = 9
-    settings.neural.skin_structure = -5.0
+    settings.neural.local_tone = 1.5
     settings.neural.intensity = math.inf
     settings.neural.mask_feather = 100.0
     bounded = settings.bounded()
     assert bounded.neural.passes == 4
-    assert bounded.neural.skin_structure == -1.0
+    assert bounded.neural.local_tone == 1.0
     assert bounded.neural.intensity == 1.0
     assert bounded.neural.mask_feather == 32.0
+    # -1 once left skin to the model; the engine's default now does that.
+    settings.neural.skin_structure = -1.0
+    assert settings.bounded().neural.skin_structure == 1.0
 
     session = Session()
     session.path_trace.neural.final = True
     session.path_trace.neural.style = NeuralStyle.CINEMATIC
-    session.path_trace.neural.color_strength = 0.4
+    session.path_trace.neural.local_structure = 0.4
     session.path_trace.neural.mask = NeuralMask.OUTPUT
     session.path_trace.neural.mask_feather = 5.5
     path = session.save(tmp_path / "s.refview.json")
     loaded = Session.load(path).path_trace.neural
     assert loaded.final and loaded.style is NeuralStyle.CINEMATIC
-    assert loaded.color_strength == 0.4
+    assert loaded.local_structure == 0.4
     assert loaded.mask is NeuralMask.OUTPUT and loaded.mask_feather == 5.5

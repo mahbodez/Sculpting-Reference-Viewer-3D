@@ -1,9 +1,13 @@
 # PyInstaller spec for the self-contained desktop releases.
 
+import contextlib
+import importlib.util
 from pathlib import Path
 import sys
 
-from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import (
+    collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata,
+)
 
 
 project_root = Path(SPECPATH).parent
@@ -45,12 +49,92 @@ if conda_bin.is_dir():
 binaries += collect_dynamic_libs("mitsuba_oidn") + collect_dynamic_libs("drjit")
 binaries += collect_dynamic_libs("nanobind_backend")
 
+# CUDA path tracing, when the build has the gpu extra (the Windows release
+# does).  numba-cuda compiles the kernels with NVVM and libdevice and links
+# them with nvJitLink; cuda.bindings opens NVRTC and the CUDA runtime too.
+# cuda.pathfinder finds each by its wheel layout (nvidia/<package>/bin) under
+# a site-packages folder, and a frozen build's unpacked folder is one, so the
+# libraries keep that layout.  Only the six files a render loads are taken:
+# the wheels' headers, import libraries, ptxas and the second NVRTC build
+# would add some 200 MB and are never used.  The driver itself (nvcuda.dll)
+# is the user's.
+def modules_in(folder, root, skip=()):
+    """Every module under ``folder``, named from its files relative to ``root``.
+
+    For packages collect_submodules does not walk: one under a folder with no
+    __init__.py, or one that picks a build at import time.
+    """
+    names = []
+    for source in sorted(Path(folder).rglob("*")):
+        if source.suffix not in (".py", ".pyd"):
+            continue
+        parts = source.relative_to(root).parts
+        parts = parts[:-1] + (source.name.split(".", 1)[0],)
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+        if not any(part in skip for part in parts):
+            names.append(".".join(parts))
+    return names
+
+
+runtime_hooks = []
+if importlib.util.find_spec("numba_cuda") is not None:
+    from importlib.metadata import version
+
+    numba_cuda_root = Path(importlib.util.find_spec("numba_cuda").submodule_search_locations[0])
+    site_packages = numba_cuda_root.parent
+    # numba-cuda's code lives in numba_cuda/numba/cuda and is imported as
+    # numba.cuda through an import redirector that a .pth file installs.  A
+    # frozen build runs no .pth files, so a runtime hook installs it.
+    runtime_hooks.append(str(project_root / "packaging" / "pyi_rth_numba_cuda.py"))
+    hiddenimports.append("_numba_cuda_redirector")
+    hiddenimports += modules_in(numba_cuda_root / "numba" / "cuda", site_packages, skip=("tests",))
+    # cuda.pathfinder runs one module only in a child process, where the
+    # analysis cannot see it, and collect_submodules finds none of its modules.
+    hiddenimports += collect_submodules("cuda.bindings")
+    hiddenimports += modules_in(site_packages / "cuda" / "pathfinder", site_packages)
+    # cuda.core carries a build per CUDA major (cu12, cu13) and imports the one
+    # matching cuda-bindings; only that one is taken.
+    bindings_major = version("cuda-bindings").split(".")[0]
+    other_builds = tuple(f"cu{major}" for major in (12, 13) if str(major) != bindings_major)
+    hiddenimports += modules_in(site_packages / "cuda" / "core", site_packages, skip=other_builds)
+    datas += collect_data_files("numba_cuda", excludes=["**/tests/**"])
+    # numba-cuda finds libdevice by the nvcc wheel's metadata, and the CUDA
+    # runtime's headers by their wheel layout; without them cuda.pathfinder
+    # falls back to probing the system in a child process.
+    for distribution in ("numba-cuda", "cuda-bindings", "cuda-pathfinder", "cuda-core",
+                         "nvidia-cuda-nvcc-cu12", "nvidia-cuda-nvrtc-cu12",
+                         "nvidia-cuda-runtime-cu12", "nvidia-nvjitlink-cu12"):
+        with contextlib.suppress(Exception):
+            datas += copy_metadata(distribution)
+    # Their compiled modules need a C++ runtime that delvewheel renamed and put
+    # in a "<distribution>.libs" folder beside the package, which each
+    # package's __init__ adds to the DLL search path: keep the folders there.
+    for libs in ("numba_cuda.libs", "cuda_bindings.libs", "cuda_core.libs"):
+        for dll in (site_packages / libs).glob("*.dll"):
+            binaries.append((str(dll), libs))
+    nvidia = Path(importlib.util.find_spec("nvidia").submodule_search_locations[0])
+    for relative in (
+        "cuda_nvcc/nvvm/bin/nvvm64_40_0.dll",
+        "cuda_nvrtc/bin/nvrtc64_120_0.dll",
+        "cuda_nvrtc/bin/nvrtc-builtins64_129.dll",
+        "nvjitlink/bin/nvJitLink_120_0.dll",
+        "cuda_runtime/bin/cudart64_12.dll",
+    ):
+        binaries.append((str(nvidia / relative), str(Path("nvidia", relative).parent)))
+    libdevice = "cuda_nvcc/nvvm/libdevice/libdevice.10.bc"
+    datas.append((str(nvidia / libdevice), str(Path("nvidia", libdevice).parent)))
+    datas.append((str(nvidia / "cuda_runtime" / "include"), "nvidia/cuda_runtime/include"))
+
 # UPX must leave alone what it breaks or only slows down: LLVM (which
-# llvmlite loads and patches at runtime), the MSVC runtime, and the denoiser's
-# libraries, the CUDA one of which is most of the download and does not shrink.
+# llvmlite loads and patches at runtime), the MSVC runtime, the denoiser's
+# libraries, the CUDA one of which is most of the download and does not
+# shrink, and the CUDA compilers and NVIDIA's runtimes, likewise.
 upx_exclude = [
     "*llvmlite*", "vcruntime140*.dll", "msvcp140*.dll",
     "*mitsuba_oidn*", "*drjit*", "*nanothread*", "*nb_backend*",
+    "nvvm64*.dll", "nvrtc*.dll", "nvJitLink*.dll", "cudart64*.dll",
+    "nvngx_*.dll", "refview_dlss.dll", "neuroframe_*.dll",
 ]
 
 a = Analysis(
@@ -61,7 +145,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=runtime_hooks,
     excludes=[],
     noarchive=False,
 )

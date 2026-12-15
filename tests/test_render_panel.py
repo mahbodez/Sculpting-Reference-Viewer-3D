@@ -261,7 +261,7 @@ def test_the_controller_enhances_after_denoising(app, tmp_path, monkeypatch):
         controller._poll_enhance()
         assert seen == [result]
         assert result.enhanced.shape == (72, 96, 4)
-        assert "Neuroframe Engine 11.0" in result.enhancer
+        assert "Neuroframe Engine (model 1.4.0)" in result.enhancer
         assert engine.sizes == [(96, 72)]
     finally:
         set_engine_dir(None)

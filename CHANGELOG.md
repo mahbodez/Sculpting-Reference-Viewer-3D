@@ -4,6 +4,24 @@ All notable changes to Reference Viewer are recorded here. Versions follow
 [semantic versioning](https://semver.org/): the minor number moves when
 features land, the patch number when only fixes do.
 
+## [2.10.1]
+
+### Fixed
+
+- DLSS 5 Neural Rendering works with the current Neuroframe Engine
+  (model 1.4.0, ABI 11), whose new interface stopped it working. The
+  engine no longer has Colour strength, Keep tone or Protect skin, so
+  those sliders are gone. Local tone, Local structure and Skin structure
+  now run from 0 to 1. Sessions that left skin to the model (-1) load
+  with the engine's default.
+
+### Changed
+
+- The Windows download includes CUDA path tracing and DLSS Super
+  Resolution. The [GPU setup guide](docs/gpu-rendering.md) now starts
+  from the download and covers switching on all three NVIDIA features,
+  including the separate Neural Rendering engine.
+
 ## [2.10.0]
 
 ### Added

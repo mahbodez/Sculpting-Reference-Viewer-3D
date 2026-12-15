@@ -337,8 +337,8 @@ class RenderJob:
             self.device = self._gpu.name
         except Exception as error:
             raise RuntimeError(
-                "CUDA rendering unavailable. Select CPU or install the GPU extra "
-                "and a compatible NVIDIA driver. " + str(error)
+                "CUDA rendering unavailable. Select CPU, or update the NVIDIA driver "
+                "(from source, also install the gpu extra). " + str(error)
             ) from error
 
     def _run(self) -> None:

@@ -190,16 +190,17 @@ Render window without tracing the scene again.
 
 **Choosing a device**
 
-The desktop downloads trace rays on the CPU. If you're running from
-source with the CUDA dependencies installed, choose **Render → Method →
-Render device → GPU (NVIDIA CUDA)**. That choice applies to previews and
-final renders. The denoiser has its own device setting.
+On Windows with an NVIDIA GPU, choose **Render → Method → Render device →
+GPU (NVIDIA CUDA)**. The Windows download includes CUDA path tracing, and
+so does a source install with the `gpu` extra. The choice applies to
+previews and final renders. The denoiser has its own device setting. The
+macOS download traces rays on the CPU.
 
 On Windows with an RTX GPU, **Rendered Viewport → DLSS Super Resolution**
 can help if the preview lags as you orbit. It reconstructs the full view
 from fewer traced pixels. Your final render keeps its chosen resolution.
-The [Windows setup guide](docs/gpu-rendering.md) walks you through installing
-CUDA and building the DLSS bridge.
+The [GPU setup guide](docs/gpu-rendering.md) walks through all three NVIDIA
+features, starting from the Windows download.
 
 **What will the image look like?**
 
@@ -254,7 +255,8 @@ For the details of sampling, lighting and colour, see the
 
 For Windows or Apple Silicon macOS, download the archive for your system
 from [Releases](https://github.com/mahbodez/Sculpting-Reference-Viewer-3D/releases).
-For NVIDIA path tracing or DLSS on Windows, follow the
+The Windows download includes CUDA path tracing and DLSS Super Resolution.
+To switch them on, and to add DLSS 5 Neural Rendering, follow the
 [GPU setup guide](docs/gpu-rendering.md).
 
 ### Running from source
@@ -311,7 +313,9 @@ viewport preview, follow the [DLSS Super Resolution guide](docs/gpu-rendering.md
 
 Neural Rendering requires a GeForce RTX 50 series GPU, a current driver
 and the Neuroframe Engine from Visual Enhancer. The desktop archives
-leave out the engine. You can point the viewer to a local copy.
+leave out the engine. You can point the viewer to a local copy. If you
+use the Windows download, the [GPU setup guide](docs/gpu-rendering.md#4-dlss-5-neural-rendering)
+covers the same steps. This version needs the engine's ABI 11 (model 1.4.0).
 
 1. Download the latest `Visual.Enhancer.v*.zip` from the
    [Visual Enhancer releases](https://github.com/Merserk/dlss5-visual-enhancer/releases/latest)

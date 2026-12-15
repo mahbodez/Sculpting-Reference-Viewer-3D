@@ -316,13 +316,21 @@ keeps it inside the mesh.
   The OptiX denoiser and Open Image Denoise retain that context first with
   the driver's default, so `share_cuda_context()` sets
   `CU_CTX_SCHED_BLOCKING_SYNC` on it with `cuDevicePrimaryCtxSetFlags_v2`
-  (allowed while it is active) just before `dlss5nr_init`.
-- **The call.** `dlss5nr_init(cuda_ordinal, runtime_dir)` once per process,
-  then `dlss5nr_process_v6(src, dst, w, h, params)`, host memory in and out.
-  `RenderParameters` is the engine's ABI-6 struct (96 bytes; the test pins
-  its offsets). A still sets `reset` every time and leaves the mask and the
-  temporal controls off. `dlss5nr_release_session` frees the features before
-  a picture of another size.
+  (allowed while it is active) just before `dlss5nr_init_v2`.
+- **The call.** `dlss5nr_init_v2(cuda_ordinal, runtime_dir, data_dir)` once
+  per process (`data_dir` is `%LOCALAPPDATA%\refview\neural`, for the
+  engine's caches), then `dlss5nr_process_v11(src, dst, w, h, params)`, host
+  memory in and out. `RenderParameters` is the engine's ABI-11 struct (88
+  bytes) for model 1.4.0. Its header isn't published, so the offsets come
+  from the engine's own parameter check, and the test pins them. ABI 11
+  dropped colour strength, tone preservation and face protection, and
+  refuses tone, structure and skin outside [0, 1] or intensity outside
+  [0, 2]. `render_parameters()` clamps to those ranges and sets
+  `native_intensity` to the intensity up to 1, as Visual Enhancer does.
+  A still sets `reset` every time and leaves the mask and motion off.
+  `dlss5nr_release_session` frees the features before a picture of
+  another size. The ABI is checked before any call is bound, so an engine
+  of another version is reported by its ABI.
 - **Never shut down.** The engine keeps NGX loaded for the life of the
   process: its author found that shutting NGX down or unloading it can wedge
   the driver. Every call runs under a watchdog (45 s a pass); a call that

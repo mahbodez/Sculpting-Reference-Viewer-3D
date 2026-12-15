@@ -16,6 +16,7 @@ radius, as the skin's are, because a model has no reliable units.
 
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum, StrEnum
@@ -340,14 +341,8 @@ class NeuralSettings:
     local_tone: float = 1.0
     #: Fine surface detail.
     local_structure: float = 1.0
-    #: Detail the model adds to skin; -1 leaves it to the model.
-    skin_structure: float = -1.0
-    #: How much of the model's colour is kept, over the picture's own.
-    color_strength: float = 1.0
-    #: How much of the picture's own brightness is kept.
-    tone_preservation: float = 0.0
-    #: How far faces and skin are kept from change.
-    face_skin_protection: float = 0.0
+    #: Detail the model adds to skin: pores and fine lines.
+    skin_structure: float = 1.0
     #: Let the model decide where to work, and leave the rest.
     auto_mask: bool = False
     #: Keep the change to the meshes, by masking what goes in or what comes out.
@@ -428,6 +423,11 @@ class PathTraceSettings:
         """Keep loaded settings finite and inside what the panel and the tracer allow."""
         result = _copy(self)
         defaults = PathTraceSettings()
+        with contextlib.suppress(TypeError, ValueError):
+            # Sessions from before engine ABI 11 used -1 for "leave skin to the
+            # model", which the engine no longer takes: its default does that.
+            if float(result.neural.skin_structure) < 0.0:
+                result.neural.skin_structure = defaults.neural.skin_structure
         for name, (low, high) in PATH_TRACE_RANGES.items():
             owner_name, _, attribute = name.rpartition(".")
             owner = _resolve(result, owner_name)
@@ -505,12 +505,9 @@ PATH_TRACE_RANGES: dict[str, tuple[float, float]] = {
     "denoise.atrous_passes": (1, 8),
     "neural.intensity": (0.0, 2.0),
     "neural.passes": (1, 4),
-    "neural.local_tone": (0.0, 2.0),
-    "neural.local_structure": (0.0, 2.0),
-    "neural.skin_structure": (-1.0, 2.0),
-    "neural.color_strength": (0.0, 1.0),
-    "neural.tone_preservation": (0.0, 1.0),
-    "neural.face_skin_protection": (0.0, 1.0),
+    "neural.local_tone": (0.0, 1.0),
+    "neural.local_structure": (0.0, 1.0),
+    "neural.skin_structure": (0.0, 1.0),
     "neural.mask_feather": (0.0, 32.0),
     "lens.focus_distance": (0.01, 100.0),
     "lens.aperture": (0.0, 1.0),

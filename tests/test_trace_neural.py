@@ -60,7 +60,7 @@ class _Export:
 class FakeEngine:
     """The engine's exported functions, in Python: inverts the picture, or misbehaves."""
 
-    def __init__(self, abi=6, fail=None, delay=0.0):
+    def __init__(self, abi=11, fail=None, delay=0.0):
         self.abi = abi
         self.fail = fail
         self.delay = delay
@@ -69,13 +69,14 @@ class FakeEngine:
         #: The pictures the engine was given, as ``(h, w, 3)``.
         self.sources: list[np.ndarray] = []
         self.inits = 0
+        self.data_dirs: list[str] = []
         self.releases = 0
         for name in dir(self):
             if name.startswith("dlss5nr_"):
                 setattr(self, name, _Export(getattr(self, name)))
 
     def dlss5nr_version(self):
-        return b"11.0"
+        return b"neuroframe-nr-model-1.4.0-abi11"
 
     def dlss5nr_gpu_name(self):
         return b"NVIDIA GeForce RTX 5070 Laptop GPU"
@@ -83,11 +84,12 @@ class FakeEngine:
     def dlss5nr_frame_abi_version(self):
         return self.abi
 
-    def dlss5nr_init(self, ordinal, directory, error, size):
+    def dlss5nr_init_v2(self, ordinal, directory, data, error, size):
         self.inits += 1
+        self.data_dirs.append(data)
         return 1
 
-    def dlss5nr_process_v6(self, source, dest, width, height, params, error, size):
+    def dlss5nr_process_v11(self, source, dest, width, height, params, error, size):
         if self.delay:
             time.sleep(self.delay)
         if self.fail == "raise":
@@ -110,35 +112,48 @@ class FakeEngine:
 
 
 def test_the_parameters_are_laid_out_as_the_engine_reads_them():
-    # Natural C alignment: the 64-bit mask pointer is padded to offset 64.
-    assert RenderParameters.mask_plane.offset == 64
-    assert RenderParameters.face_skin_protection.offset == 72
-    assert RenderParameters.nr_passes.offset == 80
-    assert RenderParameters.prefer_nvof.offset == 88
-    assert ctypes.sizeof(RenderParameters) == 96
+    # The offsets the engine's own parameter check reads (model 1.4.0, ABI 11).
+    offsets = {"style": 0x08, "intensity": 0x0C, "tone": 0x10, "structure": 0x14,
+               "skin": 0x18, "automask": 0x1C, "reset": 0x20, "nr_passes": 0x24,
+               "native_intensity": 0x28, "mask_memory_type": 0x2C, "mask_width": 0x30,
+               "mask_height": 0x34, "mask_stride": 0x38, "reserved": 0x3C,
+               "mask_plane": 0x40, "mask_revision": 0x48, "motion_mode": 0x50,
+               "optical_flow_quality": 0x54}
+    for name, offset in offsets.items():
+        assert getattr(RenderParameters, name).offset == offset, name
+    assert ctypes.sizeof(RenderParameters) == 88
 
 
 def test_settings_become_the_engines_controls():
     settings = NeuralSettings(style=NeuralStyle.CINEMATIC, intensity=1.5, passes=3,
-                              local_tone=0.5, local_structure=1.25, skin_structure=0.75,
-                              color_strength=0.25, tone_preservation=0.5,
-                              face_skin_protection=0.4, auto_mask=True)
+                              local_tone=0.5, local_structure=0.25, skin_structure=0.75,
+                              auto_mask=True)
     params = render_parameters(settings)
-    assert params.struct_size == 96 and params.abi_version == 6
+    assert params.struct_size == 88 and params.abi_version == 11
     assert params.style == 2
     assert params.intensity == pytest.approx(1.5)
+    # The model's own strength stops at one; the rest is the engine's push beyond it.
+    assert params.native_intensity == pytest.approx(1.0)
     assert params.tone == pytest.approx(0.5)
-    assert params.structure == pytest.approx(1.25)
+    assert params.structure == pytest.approx(0.25)
     assert params.skin == pytest.approx(0.75)
-    assert params.color_strength == pytest.approx(0.25)
-    assert params.tone_preservation == pytest.approx(0.5)
-    assert params.face_skin_protection == pytest.approx(0.4)
     assert params.nr_passes == 3
     assert params.automask == 1
-    # A still: history reset every time, no mask, no temporal smoothing.
+    # A still: history reset every time, no mask, no motion.
     assert params.reset == 1
-    assert params.mask_memory_type == 2 and params.mask_plane == 0
-    assert params.shimmer_suppression == 0.0 and params.prefer_nvof == 0
+    assert params.mask_memory_type == 2 and params.mask_plane == 0 and params.mask_revision == 0
+    assert params.motion_mode == 0 and params.optical_flow_quality == 0 and params.reserved == 0
+    assert render_parameters(NeuralSettings(intensity=0.4)).native_intensity == pytest.approx(0.4)
+
+
+def test_values_the_engine_would_refuse_are_kept_in_its_range():
+    # One value outside the engine's range fails the whole call, so none is sent.
+    params = render_parameters(NeuralSettings(intensity=3.0, passes=9, local_tone=1.5,
+                                              local_structure=-0.5, skin_structure=-1.0))
+    assert params.intensity == pytest.approx(2.0)
+    assert params.nr_passes == 4
+    assert params.tone == pytest.approx(1.0)
+    assert params.structure == 0.0 and params.skin == 0.0
 
 
 def test_the_engine_is_found_in_any_of_a_visual_enhancer_folders(tmp_path, monkeypatch):
@@ -172,10 +187,13 @@ def test_the_bridge_runs_a_picture_through_the_engine(tmp_path):
     engine = FakeEngine()
     bridge = NeuralBridge(tmp_path, library=engine)
     bridge.load()
-    assert bridge.version == "11.0"
+    assert bridge.version == "neuroframe-nr-model-1.4.0-abi11"
+    assert bridge.label == "Neuroframe Engine (model 1.4.0)"
     bridge.initialize()
     bridge.initialize()
     assert engine.inits == 1
+    # The engine is given a folder of its own to keep caches in.
+    assert engine.data_dirs and engine.data_dirs[0].endswith("neural")
     assert "RTX 5070" in bridge.gpu_name
     rgb = np.random.default_rng(0).random((80, 96, 3), dtype=np.float32)
     out = bridge.process(rgb, NeuralSettings(passes=2))
@@ -190,6 +208,15 @@ def test_the_bridge_runs_a_picture_through_the_engine(tmp_path):
 def test_an_engine_of_another_abi_is_refused(tmp_path):
     bridge = NeuralBridge(tmp_path, library=FakeEngine(abi=5))
     with pytest.raises(NeuralError, match="ABI 5"):
+        bridge.load()
+
+
+def test_an_engine_from_before_abi_11_is_named_by_its_abi(tmp_path):
+    """An older engine has none of the new calls: say which ABI, not which call is missing."""
+    engine = FakeEngine(abi=6)
+    engine.dlss5nr_init_v2 = engine.dlss5nr_process_v11 = None
+    bridge = NeuralBridge(tmp_path, library=engine)
+    with pytest.raises(NeuralError, match="ABI 6.*needs ABI 11"):
         bridge.load()
 
 
@@ -241,7 +268,7 @@ def test_the_service_enhances_and_keeps_the_alpha(tmp_path, monkeypatch):
     service = NeuralService(lambda folder: NeuralBridge(folder, library=engine))
     try:
         info = service.probe().result(timeout=5)
-        assert info.available and info.engine == "Neuroframe Engine 11.0"
+        assert info.available and info.engine == "Neuroframe Engine (model 1.4.0)"
         display = np.full((64, 72, 4), 0.25, np.float32)
         display[..., 3] = np.linspace(0.0, 1.0, 72, dtype=np.float32)
         image, info = service.submit(display, NeuralSettings()).result(timeout=5)

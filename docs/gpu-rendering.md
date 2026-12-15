@@ -1,56 +1,180 @@
-# GPU rendering and DLSS on Windows
+# GPU rendering, DLSS and Neural Rendering on Windows
 
-If you want faster final renders, start with **CUDA**. It lets your NVIDIA
-GPU trace rays for both the preview and the finished image. If that's all
-you need, finish step 1 and skip to [launching the viewer](#3-launch-and-verify).
+This guide is for the Windows download, `ReferenceViewer.exe`. You don't
+need Python, Git or a compiler. If you run the viewer from source, see
+[Running from source](#running-from-source) at the end.
 
-If the view lags when you turn a model, try **DLSS Super Resolution** too.
-It uses an RTX GPU to fill in the preview from a smaller image. You can
-use it even if the CPU traces the rays.
+The viewer can use three NVIDIA features. Each one is optional, and the
+viewer works without them.
 
-The Windows download for 2.10.0 leaves out both options. These steps set
-up a separate copy of the viewer, so you can keep your existing installation.
+| Feature | What it does | GPU you need | In the Windows download? |
+| --- | --- | --- | --- |
+| **CUDA path tracing** | Traces rays on the GPU for the preview and the final render. Usually much faster than the CPU. | Any NVIDIA GPU that a current driver supports | Yes |
+| **DLSS Super Resolution** | Keeps the rendered viewport smooth while you orbit, by rebuilding the full view from a smaller image. | GeForce RTX (20 series or newer) | Yes |
+| **DLSS 5 Neural Rendering** | Relights the finished render with an AI model, so skin and materials respond to light more like a photograph. | GeForce RTX 50 series | No. It needs a separate free download ([step 4](#4-dlss-5-neural-rendering)) |
 
-## 1. Set up the viewer and CUDA
+Windows downloads after version 2.10.0 include CUDA and DLSS. With 2.10.0
+or older, download the latest release first.
 
-On 64-bit Windows, install [Git](https://git-scm.com/downloads/win) and
-[64-bit Python 3.11](https://www.python.org/downloads/windows/) with the
-Python launcher. You'll also need an [NVIDIA driver](https://www.nvidia.com/en-us/drivers/)
-that supports CUDA 12.
+## 1. Before you start
 
-Open Command Prompt in the folder where you want to keep the project.
-Run `nvidia-smi` first. If your GPU appears in the list, continue with
-the remaining commands.
+1. **Check your GPU.** Open Task Manager (`Ctrl+Shift+Esc`), go to
+   **Performance**, and look for a **GPU** entry that names an NVIDIA card.
+   A laptop may list two GPUs. The NVIDIA one is the one that matters.
+2. **Update the NVIDIA driver.** Install the current Game Ready or Studio
+   driver from [nvidia.com/drivers](https://www.nvidia.com/en-us/drivers/)
+   or the NVIDIA App. Older drivers are the most common reason the GPU
+   features don't appear.
+3. **Get the viewer.** Download `ReferenceViewer-windows.zip` from the
+   [Releases page](https://github.com/mahbodez/Sculpting-Reference-Viewer-3D/releases).
+   Right-click it, choose **Extract All**, and open `ReferenceViewer.exe`.
+   If Windows SmartScreen warns about an unrecognised app, choose
+   **More info → Run anyway**.
 
-**Using DLSS with CPU tracing?** Replace `".[gpu]"` with `.` on the
-install line and skip the last command.
+The program is a single file that unpacks itself each time it starts, so
+it takes a few seconds to open.
+
+## 2. Render on the GPU (CUDA)
+
+1. Open a model.
+2. In the **Render** panel, open **Method** and set **Render device** to
+   **GPU (NVIDIA CUDA)**. The denoiser has its own device setting.
+
+   <img src="images/cuda.png" width="396" alt="Method with GPU (NVIDIA CUDA) selected as the render device">
+
+3. Press **Shift+F12** to start the rendered viewport.
+
+**The first GPU render takes about half a minute.** During that time the
+viewer compiles its rendering code for your GPU. The result is saved in
+`%LOCALAPPDATA%\refview`, so later renders start in about a second. After
+you update the viewer, it compiles once more.
+
+To check that it's working, look at the caption along the bottom edge of
+the viewport. It names the device that traces the rays, for example
+**GPU (NVIDIA GeForce RTX 5070 Laptop GPU)**.
+
+<img src="images/gpu-preview.png" width="878" alt="Live preview reporting GPU (NVIDIA GeForce RTX 5070 Laptop GPU), 47 of 256 samples per pixel and DLSS Super Resolution">
+
+Final renders (**F12**) use the same device. If the GPU can't be used,
+the render stops with a message that says why. Choose **CPU** to keep
+working while you fix it (see [Troubleshooting](#troubleshooting)).
+
+## 3. DLSS Super Resolution (smoother preview)
+
+DLSS makes orbiting smoother. While you move the view, it traces a small
+image and rebuilds the full view from it. It works whether the GPU or
+the CPU traces the rays, but it needs an RTX GPU.
+
+1. In the **Render** panel, open **Rendered Viewport** and tick
+   **DLSS Super Resolution**.
+
+   <img src="images/dlss.png" width="396" alt="Rendered Viewport with DLSS Super Resolution enabled in orange and While moving at 0.25 × view">
+
+2. Press **Shift+F12**. The far right of the caption reads
+   **DLSS Super Resolution** while it's active.
+3. Orbit the model, then pause. The detail sharpens as the preview
+   settles.
+
+The viewer remembers this choice in your session. DLSS only affects the
+preview: **F12** still renders at your chosen output size. If DLSS can't
+start, the caption says why and the ordinary preview takes over. To try
+again, untick DLSS and tick it again.
+
+## 4. DLSS 5 Neural Rendering
+
+Neural Rendering needs a **GeForce RTX 50 series** GPU. It uses the
+Neuroframe Engine, which isn't part of the viewer download. The engine
+comes with Merserk's free Visual Enhancer, so you get it from there.
+
+**Get the engine**
+
+1. Open the [Visual Enhancer releases](https://github.com/Merserk/dlss5-visual-enhancer/releases/latest)
+   and download the latest `Visual.Enhancer.v….zip`. It's large (about
+   700 MB), but the viewer needs only a few files from it. If you prefer,
+   install it with `VisualEnhancerSetup-….exe` instead.
+2. Extract the zip to a folder that will stay put, such as
+   `C:\Tools\Visual Enhancer`. To keep only what the viewer uses, copy
+   the `bin\runtime\dlssnr` folder somewhere else instead. It holds
+   three DLLs and two licence files.
+
+**Point the viewer at it**
+
+3. In the viewer, choose **Settings → Preferences** (`Ctrl+,`) and open
+   **Folders**.
+4. Next to **Neural engine**, click **Browse...** and pick the folder from
+   step 2. The Visual Enhancer folder, its `bin` or `bin\runtime` folder,
+   and the `dlssnr` folder itself all work. Close Preferences.
+
+**Turn it on**
+
+5. In the **Render** panel, open **Neural Rendering**. The line at the
+   bottom should read
+   *✓ DLSS 5 Neural Rendering (Neuroframe Engine (model 1.4.0))*, and
+   once it has run it also names your GPU. If something is missing, the
+   line starts with ✗ and says what.
+6. Tick **Enhance the render** and press **F12**. The Render window gets a
+   **Neural** pass that shows the relit picture. Changing a colour or
+   Neural Rendering slider makes it again a moment after you let go.
+7. To relight the live view as well, tick
+   **Enhance the rendered viewport** and press **Shift+F12**.
+
+**The controls**
+
+- **Style**: Default, Natural (closest to a photograph) or Cinematic
+  (graded and more dramatic).
+- **Intensity** (0 to 2): how far the picture moves towards the model's
+  version. Values above 1 push it further.
+- **Passes**: runs the model again over its own result. Each pass goes
+  further and takes as long as the first.
+- **Local tone**, **Local structure** and **Skin structure** (0 to 1): the
+  contrast of light and shade, fine surface detail, and the pores and
+  fine lines the model adds to skin.
+- **Automatic mask**: lets the model decide where to work.
+- **Mask**: keeps the change to the model and leaves the background as
+  rendered. **Mask feather** softens the edge.
+
+The engine has to match this version of the viewer, which speaks the
+engine's ABI 11 (model 1.4.0). If the status line says the engine
+"speaks ABI …; this version of refview needs ABI 11", download the
+Visual Enhancer release that matches, or update the viewer.
+
+If you later pick a different engine folder, restart the viewer.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The render stops with **CUDA rendering unavailable** | Update the NVIDIA driver and restart the viewer. On a laptop, make sure Windows lets the viewer use the NVIDIA GPU: open **Settings → System → Display → Graphics**, add `ReferenceViewer.exe`, and choose **High performance**. Choose **CPU** to keep working meanwhile. |
+| The first GPU render seems stuck | The first render compiles for about half a minute, and again after an update. If it takes much longer, check that the caption names your GPU. |
+| The caption says **DLSS unavailable** | DLSS needs an RTX GPU and a current driver. Update the driver, restart the viewer, then untick and tick **DLSS Super Resolution**. |
+| Neural Rendering says **no engine found** | Set **Preferences → Folders → Neural engine** to the folder holding `neuroframe_engine_neural_rendering.dll`, `neuroframe_caller.dll` and `nvngx_dlssnr.dll` (or a folder above it, as in step 4). |
+| Neural Rendering says **… speaks ABI …** | The engine and the viewer are different versions. Use the Visual Enhancer release that matches, as described at the end of step 4. |
+| Neural Rendering says **stopped after …; restart refview** | The engine hung or crashed, so the viewer stopped using it to protect the driver. Restart the viewer. If it happens every time, update the driver. |
+| Orbiting still feels slow | Check that the caption names your GPU. In **Rendered Viewport**, lower **While moving** below 0.20. Large meshes and high display resolutions also slow the preview. |
+
+## Running from source
+
+You'll need 64-bit Windows, [Git](https://git-scm.com/downloads/win),
+[64-bit Python 3.11](https://www.python.org/downloads/windows/) and a current
+NVIDIA driver. The `gpu` extra installs CUDA path tracing:
 
 ```bat
-nvidia-smi
-git clone --branch v2.10.0 --depth 1 https://github.com/mahbodez/Sculpting-Reference-Viewer-3D.git refview
+git clone --depth 1 https://github.com/mahbodez/Sculpting-Reference-Viewer-3D.git refview
 cd refview
 py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
 .venv\Scripts\python.exe -m pip install -e ".[gpu]"
 .venv\Scripts\python.exe -c "from numba import cuda; print(cuda.is_available())"
+.venv\Scripts\python.exe run.py
 ```
 
-The last command checks whether Python can use CUDA. If it prints
-`True`, you're ready to render on the GPU. If it prints `False`,
-see [Troubleshooting](#troubleshooting).
+The last check should print `True`.
 
-## 2. Build DLSS Super Resolution (optional)
-
-For this step you'll need an NVIDIA RTX GPU and a C++ compiler. The
-standalone Visual Studio Build Tools will do. In Visual Studio Installer,
-choose **Desktop development with C++** and make sure the MSVC x64 tools
-and a Windows SDK are selected.
-
-Open **x64 Native Tools Command Prompt for VS** from the Start menu.
-Change back to the project folder with `cd /d C:\path\to\refview`,
-using the path on your machine. The commands below put the tested
-[NVIDIA SDK](https://github.com/NVIDIA/DLSS) revision next to the project
-and build the DLL that connects the viewer to DLSS.
+DLSS Super Resolution also needs its bridge DLL, built once with the
+[Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
+(**Desktop development with C++**, with the MSVC x64 tools and a Windows
+SDK). From **x64 Native Tools Command Prompt for VS**, in the project
+folder:
 
 ```bat
 git clone --filter=blob:none --no-checkout https://github.com/NVIDIA/DLSS.git ..\refview-dlss-sdk
@@ -61,46 +185,10 @@ dir resources\dlss
 ```
 
 Look for `refview_dlss.dll`, `nvngx_dlss.dll` and `LICENSE-NVIDIA-DLSS.txt`.
-You only need to build once for this version.
+The release workflow runs the same steps, which is how the Windows
+download includes them.
 
-## 3. Launch and verify
-
-Launch this copy from the `refview` folder. Your usual desktop shortcut
-will still open the standalone version.
-
-```bat
-.venv\Scripts\python.exe run.py
-```
-
-1. Open a model. If you installed CUDA, choose **Render → Method →
-   Render device → GPU (NVIDIA CUDA)**. The denoiser has its own device setting.
-
-   <img src="images/cuda.png" width="396" alt="Method with GPU (NVIDIA CUDA) selected as the render device">
-
-2. If you built the DLL, tick **Render → Rendered Viewport → DLSS Super Resolution**.
-   You can leave **DLSS 5 Neural Rendering** off. That control relights the image.
-
-   <img src="images/dlss.png" width="396" alt="Rendered Viewport with DLSS Super Resolution enabled in orange and While moving at 0.25 × view">
-
-3. Press **Shift+F12** and give the first render a little time. Compiling
-   the kernels can take tens of seconds. The caption shows the device
-   tracing the rays and says **DLSS Super Resolution** when it's active.
-
-   <img src="images/gpu-preview.png" width="878" alt="Live preview reporting GPU (NVIDIA GeForce RTX 5070 Laptop GPU), 47 of 256 samples per pixel and DLSS Super Resolution">
-
-   Look along the bottom edge. In this example, **GPU** and the card name
-   appear on the left of the caption. **DLSS Super Resolution** appears at
-   the far right. The sample count changes as the preview clears.
-
-4. Orbit the model, then pause. You should see the detail sharpen as the
-   preview settles. Press **F12** for a final render at your chosen output
-   resolution. It uses the same tracing device and skips DLSS upscaling.
-
-## Troubleshooting
-
-| Symptom | What to check |
-| --- | --- |
-| Python cannot find CUDA or the check prints `False` | Check the driver with `nvidia-smi`. Repeat the GPU install with the same `.venv\Scripts\python.exe` used to launch the viewer. Choose CPU while troubleshooting. |
-| The build cannot find `cl` or `d3d11.lib` | Verify the C++ workload and Windows SDK, then reopen the x64 Native Tools prompt. |
-| The caption says **DLSS unavailable** | Check both DLLs in `resources\dlss`, update the RTX driver and relaunch the source copy. Toggle DLSS off and on to retry. The ordinary preview remains available. |
-| Motion still feels slow | Verify the GPU name in the caption. Lower **While moving** in **Rendered Viewport** below 0.20. Larger meshes, complex materials and high display resolutions can reduce the frame rate. |
+For Neural Rendering from source, either set **Preferences → Folders →
+Neural engine** as in [step 4](#4-dlss-5-neural-rendering), or copy the
+five files from Visual Enhancer's `bin\runtime\dlssnr` into
+`resources\dlssnr`. A release build bundles that folder if it is present.
